@@ -105,6 +105,13 @@ footer .credit{font-size:12px;opacity:.8;margin-top:12px}
 .hero-nav button{min-width:44px;min-height:44px;border-radius:50%;border:1.5px solid currentColor;background:transparent;color:inherit;font-size:20px;cursor:pointer}
 .hero-nav button:focus-visible{outline:2px solid #B22234;outline-offset:2px}
 .hero-count{min-width:3.5em;text-align:center}
+.book{background:#f6f8fb;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:44px 0}
+.book .two{display:grid;grid-template-columns:220px 1fr;gap:32px;align-items:center}
+.book img{width:100%;height:auto;border-radius:6px;box-shadow:0 6px 18px rgba(10,49,97,.18)}
+.book .kicker{color:var(--red);font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:14px;margin:0}
+.book h2{margin:.2em 0 .3em}
+.book .btn.big{font-size:19px;padding:14px 26px}
+@media(max-width:700px){.book .two{grid-template-columns:1fr;text-align:center}.book img{max-width:220px;margin:0 auto}}
 </style>
 </head>
 <body>
@@ -112,6 +119,7 @@ footer .credit{font-size:12px;opacity:.8;margin-top:12px}
 <header class="site">
   <div class="wrap">
     <nav class="top" aria-label="Main">
+      <a href="book/">Book</a>
       <a href="music/">Music</a>
       <a href="faith/">Faith</a>
       <a href="fgsons/">FGS</a>
@@ -157,6 +165,22 @@ footer .credit{font-size:12px;opacity:.8;margin-top:12px}
   </div>
 </section>
 
+<section class="book" id="book" aria-labelledby="book-h">
+  <div class="wrap two">
+    <a href="book/"><img src="assets/pilgrim-chronicle-fae-cover.jpg" width="630" height="800" alt="Fae's orange cat drawing, the cover art of The Pilgrim Chronicle" loading="lazy"></a>
+    <div>
+      <p class="kicker">My book</p>
+      <h2 id="book-h">The Pilgrim Chronicle</h2>
+      <p>A living memoir for Odin, Fae, and the generations after them.</p>
+      <p>My Kids are ONLY little ONCE! These are the GOOD OLD DAYS NOW!</p>
+      <div class="btnrow">
+        <a class="btn solid big" href="book/">Read the book</a>
+        <a class="btn" href="assets/pilgrim-chronicle-full-edition.pdf" download>Download PDF</a>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section aria-labelledby="work-h">
   <div class="wrap two">
     <div class="fgs">
@@ -195,7 +219,7 @@ footer .credit{font-size:12px;opacity:.8;margin-top:12px}
       <li><a href="education/">Education <small>Teach. Learn. Pass it on.</small></a></li>
       <li><a href="coding/">Coding <small>Games, apps and the sports universe</small></a></li>
       <li><a href="apps/">Apps <small>Things I've built</small></a></li>
-      <li><a href="deep/#read">Read My Memoir <small>The Pilgrim Chronicle</small></a></li>
+      <li><a href="book/">Read My Memoir <small>The Pilgrim Chronicle</small></a></li>
       <li><a href="deep/">The Full Story <small>Go deeper, Level 3</small></a></li>
       <li><a href="archive/">Family Archive <small>Scrolls kept for the ones who come after</small></a></li>
       <li><a href="archive/almalexia/">Seedy Almalexia District <small>My Morrowind mod, built at 16</small></a></li>
@@ -246,6 +270,13 @@ footer .credit{font-size:12px;opacity:.8;margin-top:12px}
 
 <script type="application/json" id="i18n-es">
 {
+"Book": "Libro",
+"My book": "Mi libro",
+"A living memoir for Odin, Fae, and the generations after them.": "Unas memorias vivas para Odin, Fae y las generaciones que vienen.",
+"My Kids are ONLY little ONCE! These are the GOOD OLD DAYS NOW!": "¡Mis hijos son pequeños SOLO UNA VEZ! ¡Estos son los BUENOS TIEMPOS AHORA!",
+"Read the book": "Leer el libro",
+"Download PDF": "Descargar PDF",
+"Fae's orange cat drawing, the cover art of The Pilgrim Chronicle": "El dibujo del gato anaranjado de Fae, la portada de The Pilgrim Chronicle",
 "Blake Dylan | DynamisBlake.com": "Blake Dylan | DynamisBlake.com",
 "Skip to content": "Ir al contenido",
 "Main": "Principal",
