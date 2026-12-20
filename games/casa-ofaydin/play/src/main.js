@@ -1,0 +1,381 @@
+// Casa O'Faydin (Later Earth) — Main Entrypoint
+import { audio } from "./audio.js";
+import { getPlayerState, resetKitPlayState, savePlayerState } from "./backstories.js";
+import { DialogueSystem } from "./dialogue.js";
+import { CasaEngine } from "./engine.js";
+import { loadFaceAtlases } from "./faces.js";
+import { ConstructionKit } from "./kit.js";
+import { storageGet, storageSet } from "./utils.js";
+import { buildMainLaterEarthWorld } from "./worldData.js";
+
+const $ = (id) => document.getElementById(id);
+
+let bigText = Boolean(storageGet("casa_remake_bigtext_v1", false));
+let inKitPlay = false;
+let toastTimer = null;
+
+function applyBigText() {
+  document.body.classList.toggle("big-text", bigText);
+  $("btn-title-bigtext").textContent = `Big Text: ${bigText ? "On" : "Off"}`;
+  $("btn-hud-bigtext").textContent = bigText ? "Aa+" : "Aa";
+}
+
+function applyMuteLabel() {
+  $("btn-title-mute").textContent = `Music: ${audio.muted ? "Muted" : "On"}`;
+  $("btn-hud-mute").textContent = audio.muted ? "Mute" : "SFX";
+}
+
+function showToast(msg) {
+  const el = $("hud-toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
+}
+
+async function boot() {
+  await loadFaceAtlases();
+  applyBigText();
+  applyMuteLabel();
+
+  const engine = new CasaEngine($("game-canvas"), $("minimap-canvas"), {
+    onHudUpdate: (hud) => {
+      $("bar-hp").style.width = `${(hud.hp / hud.maxHp) * 100}%`;
+      $("bar-mp").style.width = `${(hud.mp / hud.maxMp) * 100}%`;
+      $("bar-st").style.width = `${(hud.stamina / hud.maxStamina) * 100}%`;
+
+      $("btn-hud-cam").textContent = hud.cameraMode === "first" ? "1st" : "3rd";
+      const stanceLabel =
+        hud.stance === "spellsword" ? "Spellsword" : hud.stance === "magic" ? "Magic" : "Sword";
+      $("btn-stance").textContent = stanceLabel;
+      $("btn-attack").textContent = hud.stance === "magic" ? "Cast" : "Strike";
+
+      // Update first-person pixel weapon sprites
+      const fpLayer = $("fp-weapon-layer");
+      const showFp = engine.running && hud.cameraMode === "first";
+      fpLayer.classList.toggle("hidden", !showFp);
+      $("fp-sword").classList.toggle("hidden", hud.stance === "magic");
+      $("fp-staff").classList.toggle("hidden", hud.stance === "sword");
+    },
+    onWeaponAnimate: () => {
+      const fp = $("fp-weapon-layer");
+      fp.classList.remove("swinging");
+      void fp.offsetWidth;
+      fp.classList.add("swinging");
+      setTimeout(() => fp.classList.remove("swinging"), 150);
+    },
+    onNearestNpc: (npc) => {
+      const btn = $("btn-talk-prompt");
+      if (npc) {
+        btn.textContent = `Talk to ${npc.profile.name} (E)`;
+        btn.classList.remove("hidden");
+      } else {
+        btn.classList.add("hidden");
+      }
+    },
+    onTalkNpc: (npc) => openDialogue(npc),
+    onToast: (msg) => showToast(msg),
+  });
+
+  const dialogue = new DialogueSystem(
+    {
+      overlay: $("dialogue-overlay"),
+      talkPanel: $("talk-panel"),
+      wheelPanel: $("wheel-panel"),
+      portraitCanvas: $("talk-portrait"),
+      npcName: $("talk-npc-name"),
+      npcTrade: $("talk-npc-trade"),
+      moodText: $("talk-mood-text"),
+      moodFill: $("talk-mood-fill"),
+      logBox: $("talk-log"),
+      topicsBox: $("talk-topics"),
+      btnPersuade: $("btn-talk-persuade"),
+      btnGoodbye: $("btn-talk-goodbye"),
+      wheelPortraitCanvas: $("wheel-portrait"),
+      wheelNpcName: $("wheel-npc-name"),
+      wheelRound: $("wheel-round"),
+      wheelMoodText: $("wheel-mood-text"),
+      wheelMoodFill: $("wheel-mood-fill"),
+      wheelSvg: $("wheel-svg"),
+      wheelFeedback: $("wheel-feedback"),
+      btnRotate: $("btn-wheel-rotate"),
+      btnBribe: $("btn-wheel-bribe"),
+      btnWheelBack: $("btn-wheel-back"),
+      wheelButtons: {
+        admire: $("btn-w-admire"),
+        joke: $("btn-w-joke"),
+        coerce: $("btn-w-coerce"),
+        boast: $("btn-w-boast"),
+      },
+    },
+    {
+      onOpen: () => engine.setPaused(true),
+      onClose: () => engine.setPaused(false),
+      onMoodChanged: (npcId, newMood) => engine.refreshNpcSprite(npcId, newMood),
+    }
+  );
+
+  const kit = new ConstructionKit(
+    {
+      overlay: $("kit-overlay"),
+      levelNameInput: $("kit-level-name"),
+      btnPlayLevel: $("btn-kit-play"),
+      btnCloseKit: $("btn-kit-close"),
+      btnSave: $("kit-btn-save"),
+      btnLoad: $("kit-btn-load"),
+      btnNew: $("kit-btn-new"),
+      btnSample: $("kit-btn-sample"),
+      btnExport: $("kit-btn-export"),
+      btnImport: $("kit-btn-import"),
+      importInput: $("kit-import-input"),
+      paletteBox: $("kit-palette"),
+      canvas: $("kit-canvas"),
+      statusBox: $("kit-status"),
+      toolButtons: {
+        place: $("kit-tool-place"),
+        move: $("kit-tool-move"),
+        rotate: $("kit-tool-rotate"),
+        delete: $("kit-tool-delete"),
+        edit: $("kit-tool-edit"),
+      },
+      catButtons: {
+        blocks: $("kit-cat-blocks"),
+        props: $("kit-cat-props"),
+        npcs: $("kit-cat-npcs"),
+        foes: $("kit-cat-foes"),
+        spawn: $("kit-cat-spawn"),
+      },
+      npcModal: $("kit-npc-modal"),
+      npcNameInput: $("kit-npc-name"),
+      npcSeedInput: $("kit-npc-seed"),
+      npcTopicTitleInput: $("kit-npc-topic-title"),
+      npcTopicTextInput: $("kit-npc-topic-text"),
+      npcModalSave: $("kit-npc-save"),
+      npcModalCancel: $("kit-npc-cancel"),
+    },
+    {
+      onPlayLevel: (levelSnapshot) => {
+        audio.unlock();
+        inKitPlay = true;
+        resetKitPlayState();
+        kit.hide();
+        $("title-screen").classList.add("hidden");
+        $("hud-layer").classList.remove("hidden");
+        $("btn-back-to-editor").classList.remove("hidden");
+        engine.loadLevel(levelSnapshot, { isKitPlay: true });
+        engine.start();
+        engine.setPaused(false);
+        audio.playMusic("town_day");
+        showToast(`Playing "${levelSnapshot.name}" (press B or tap Back to editor)`);
+      },
+      onClose: () => {
+        kit.hide();
+        if (!engine.running) {
+          $("title-screen").classList.remove("hidden");
+        } else {
+          engine.setPaused(false);
+        }
+      },
+    }
+  );
+
+  function openDialogue(npc) {
+    if (!npc) return;
+    audio.playSfx("ui_click");
+    dialogue.open(npc, inKitPlay);
+  }
+
+  function returnToEditor() {
+    if (!inKitPlay) return;
+    audio.playSfx("ui_click");
+    dialogue.close();
+    $("menu-overlay").classList.add("hidden");
+    $("hud-layer").classList.add("hidden");
+    $("fp-weapon-layer").classList.add("hidden");
+    $("btn-back-to-editor").classList.add("hidden");
+    engine.setPaused(true);
+    inKitPlay = false;
+    kit.open();
+  }
+
+  function openMainWorld() {
+    audio.unlock();
+    inKitPlay = false;
+    $("title-screen").classList.add("hidden");
+    kit.hide();
+    $("hud-layer").classList.remove("hidden");
+    $("btn-back-to-editor").classList.add("hidden");
+    const world = buildMainLaterEarthWorld();
+    engine.loadLevel(world, { isKitPlay: false });
+    engine.start();
+    engine.setPaused(false);
+    audio.playMusic("town_day");
+  }
+
+  function openPauseMenu() {
+    audio.playSfx("ui_click");
+    engine.setPaused(true);
+    const st = getPlayerState(inKitPlay);
+    $("menu-level").textContent = String(st.level);
+    $("menu-xp").textContent = String(st.xp);
+    $("menu-coins").textContent = String(st.coins);
+    const btn = $("btn-learn-spellsword");
+    if (st.spellswordUnlocked) {
+      $("menu-spellsword-desc").textContent = "Spellsword Skill unlocked! Tap Stance to wield Sword + Magic together.";
+      btn.textContent = "Spellsword Active";
+      btn.disabled = true;
+    } else {
+      $("menu-spellsword-desc").textContent = `Spellsword Skill: Wield Sword & Magic together (Requires 50 XP · You have ${st.xp} XP).`;
+      btn.textContent = "Learn Spellsword (50 XP)";
+      btn.disabled = st.xp < 50;
+    }
+    $("menu-overlay").classList.remove("hidden");
+  }
+
+  // Title & HUD button wiring
+  $("btn-play-main").addEventListener("click", openMainWorld);
+  $("btn-open-kit").addEventListener("click", () => {
+    audio.unlock();
+    audio.playSfx("ui_click");
+    $("title-screen").classList.add("hidden");
+    kit.open();
+  });
+  $("btn-title-bigtext").addEventListener("click", () => {
+    bigText = !bigText;
+    storageSet("casa_remake_bigtext_v1", bigText);
+    applyBigText();
+  });
+  $("btn-hud-bigtext").addEventListener("click", () => {
+    bigText = !bigText;
+    storageSet("casa_remake_bigtext_v1", bigText);
+    applyBigText();
+  });
+  $("btn-title-mute").addEventListener("click", () => {
+    audio.unlock();
+    audio.toggleMute();
+    applyMuteLabel();
+  });
+  $("btn-hud-mute").addEventListener("click", () => {
+    audio.unlock();
+    audio.toggleMute();
+    applyMuteLabel();
+  });
+
+  $("btn-hud-menu").addEventListener("click", openPauseMenu);
+  $("btn-hud-cam").addEventListener("click", () => engine.toggleCameraMode());
+  $("btn-stance").addEventListener("click", () => engine.cycleStance());
+  $("btn-attack").addEventListener("click", () => engine.attackOrCast());
+  $("btn-jump").addEventListener("click", () => engine.jump());
+  $("btn-talk-prompt").addEventListener("click", () => openDialogue(engine.nearestNpc));
+  $("btn-back-to-editor").addEventListener("click", returnToEditor);
+
+  $("btn-menu-resume").addEventListener("click", () => {
+    audio.playSfx("ui_click");
+    $("menu-overlay").classList.add("hidden");
+    engine.setPaused(false);
+  });
+  $("btn-menu-kit").addEventListener("click", () => {
+    audio.playSfx("ui_click");
+    $("menu-overlay").classList.add("hidden");
+    $("hud-layer").classList.add("hidden");
+    $("fp-weapon-layer").classList.add("hidden");
+    engine.setPaused(true);
+    inKitPlay = false;
+    kit.open();
+  });
+  $("btn-menu-title").addEventListener("click", () => {
+    audio.playSfx("ui_click");
+    $("menu-overlay").classList.add("hidden");
+    $("hud-layer").classList.add("hidden");
+    $("fp-weapon-layer").classList.add("hidden");
+    engine.stop();
+    inKitPlay = false;
+    $("title-screen").classList.remove("hidden");
+    audio.playMusic("main_theme");
+  });
+  $("btn-learn-spellsword").addEventListener("click", () => {
+    const st = getPlayerState(inKitPlay);
+    if (st.xp >= 50 && !st.spellswordUnlocked) {
+      st.spellswordUnlocked = true;
+      savePlayerState(st, inKitPlay);
+      engine.setStance("spellsword");
+      audio.playSfx("level_up_fanfare", 0.9);
+      openPauseMenu();
+      showToast("Learned Spellsword! Sword & Magic ready together!");
+    }
+  });
+
+  // B key returns to editor seamlessly during Kit Play
+  window.addEventListener("keydown", (e) => {
+    if (inKitPlay && e.code === "KeyB" && dialogue.mode === "closed") {
+      returnToEditor();
+    }
+  });
+
+  // Touch Virtual Joystick
+  const joyEl = $("touch-joy");
+  const knobEl = $("touch-joy-knob");
+  let joyActive = false;
+  let joyCenter = { x: 0, y: 0 };
+  const maxR = 32;
+
+  joyEl.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    audio.unlock();
+    joyActive = true;
+    const r = joyEl.getBoundingClientRect();
+    joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    joyEl.setPointerCapture?.(e.pointerId);
+  });
+  joyEl.addEventListener("pointermove", (e) => {
+    if (!joyActive) return;
+    e.stopPropagation();
+    let dx = e.clientX - joyCenter.x;
+    let dy = e.clientY - joyCenter.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+    engine.setJoystick(dx / maxR, dy / maxR);
+  });
+  const resetJoy = () => {
+    joyActive = false;
+    knobEl.style.transform = "translate(0px, 0px)";
+    engine.setJoystick(0, 0);
+  };
+  joyEl.addEventListener("pointerup", resetJoy);
+  joyEl.addEventListener("pointercancel", resetJoy);
+
+  // Unlock audio on first user gesture
+  const unlockOnce = () => {
+    audio.unlock();
+    window.removeEventListener("pointerdown", unlockOnce);
+    window.removeEventListener("keydown", unlockOnce);
+  };
+  window.addEventListener("pointerdown", unlockOnce);
+  window.addEventListener("keydown", unlockOnce);
+
+  // Render initial background world behind Title Screen for immediate visual charm!
+  engine.loadLevel(buildMainLaterEarthWorld(), { isKitPlay: false });
+  engine.renderer.render(engine.scene, engine.camera);
+  audio.playMusic("main_theme");
+
+  // Expose clean hooks for automated verification
+  window.__CASA__ = {
+    engine,
+    dialogue,
+    kit,
+    audio,
+    openMainWorld,
+    openDialogue,
+    returnToEditor,
+    setBigText: (flag) => {
+      bigText = Boolean(flag);
+      applyBigText();
+    },
+  };
+}
+
+boot();

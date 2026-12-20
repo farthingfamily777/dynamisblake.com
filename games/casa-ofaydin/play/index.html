@@ -1,200 +1,257 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Casa O'Faydin Game - Milestone 1</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Casa O'Faydin — Later Earth</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22><rect width=%2216%22 height=%2216%22 fill=%22%232b1f15%22/><rect x=%223%22 y=%223%22 width=%2210%22 height=%2210%22 fill=%22%23d9a12b%22/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 3D WebGL Viewport -->
+  <canvas id="game-canvas"></canvas>
 
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
+  <!-- First-Person Pixel Weapon Overlay -->
+  <div id="fp-weapon-layer" class="hidden" aria-hidden="true">
+    <img id="fp-sword" src="art/sprites/sword_fp.png" alt="" />
+    <img id="fp-staff" src="art/sprites/staff_fp.png" alt="" class="hidden" />
+  </div>
 
-#canvas {
-	display: block;
-}
+  <!-- TITLE SCREEN -->
+  <div id="title-screen" class="screen-overlay">
+    <div class="title-card boxed-panel">
+      <div class="title-header-box">
+        <h1>CASA O'FAYDIN</h1>
+        <p class="subtitle">A Pilgrim's Tale of Later Earth</p>
+      </div>
+      <div class="title-desc-box">
+        <p>Wander a chunky 2.5D pixel world of cobble roads, warm lanterns, and outlying wilds. Meet townsfolk with rolled life stories, shift moods on the Persuasion Wheel, or build your own levels in the Construction Kit.</p>
+      </div>
+      <div class="title-actions">
+        <button id="btn-play-main" type="button" class="btn-gold">Play Later Earth</button>
+        <button id="btn-open-kit" type="button" class="btn-wood">Construction Kit</button>
+        <div class="title-toggles">
+          <button id="btn-title-bigtext" type="button" class="btn-stone">Big Text: Off</button>
+          <button id="btn-title-mute" type="button" class="btn-stone">Music: On</button>
+        </div>
+      </div>
+      <div class="title-footer-box">
+        <span>Setting: Later Earth</span>
+        <span>License: CC BY-NC-SA 4.0</span>
+        <span>Swappable Pixel Art in art/</span>
+      </div>
+    </div>
+  </div>
 
-#canvas:focus {
-	outline: none;
-}
+  <!-- GAMEPLAY HUD -->
+  <div id="hud-layer" class="hidden">
+    <!-- Top-Left Controls -->
+    <div id="hud-top-left" class="hud-cluster">
+      <button id="btn-hud-menu" type="button" class="hud-btn">Menu</button>
+      <button id="btn-hud-cam" type="button" class="hud-btn">1st</button>
+      <button id="btn-hud-bigtext" type="button" class="hud-btn">Aa</button>
+      <button id="btn-hud-mute" type="button" class="hud-btn">SFX</button>
+    </div>
 
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
+    <!-- Top-Right Minimap + Kit Back Button -->
+    <div id="hud-top-right">
+      <div class="minimap-box">
+        <canvas id="minimap-canvas" width="112" height="112"></canvas>
+      </div>
+      <button id="btn-back-to-editor" type="button" class="btn-gold hidden">Back to editor</button>
+    </div>
 
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
+    <!-- Toast Banner -->
+    <div id="hud-toast" class="hidden"></div>
 
-#status {
-	background-color: #242424;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
+    <!-- Talk Prompt -->
+    <button id="btn-talk-prompt" type="button" class="talk-prompt hidden"></button>
 
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
+    <!-- Touch Virtual Joystick (no text inside) -->
+    <div id="touch-joy" aria-label="Move stick">
+      <div id="touch-joy-knob"></div>
+    </div>
 
-#status-progress, #status-notice {
-	display: none;
-}
+    <!-- Bottom-Left: ONLY Health, Magic, Stamina Bars -->
+    <div id="hud-bars" class="boxed-panel">
+      <div class="bar-row">
+        <span class="bar-lbl">HP</span>
+        <div class="bar-track"><div id="bar-hp" class="bar-fill hp"></div></div>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl">MP</span>
+        <div class="bar-track"><div id="bar-mp" class="bar-fill mp"></div></div>
+      </div>
+      <div class="bar-row">
+        <span class="bar-lbl">ST</span>
+        <div class="bar-track"><div id="bar-st" class="bar-fill st"></div></div>
+      </div>
+    </div>
 
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
+    <!-- Bottom-Right: Stance + Attack/Cast + Jump -->
+    <div id="hud-actions">
+      <button id="btn-stance" type="button" class="act-btn stance-btn">Sword</button>
+      <button id="btn-attack" type="button" class="act-btn attack-btn">Strike</button>
+      <button id="btn-jump" type="button" class="act-btn jump-btn">Jump</button>
+    </div>
+  </div>
 
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
-<link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
-<script>(function(){var r=window.devicePixelRatio||1;try{Object.defineProperty(window,"devicePixelRatio",{get:function(){return Math.min(r,1.5)}})}catch(e){}})();</script><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><style>html,body{margin:0;padding:0;background:#0b2418;overflow:hidden;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}#canvas{touch-action:none}#site-back{position:fixed;top:6px;left:6px;z-index:20;background:#c9a24a;color:#0b2418;font-family:Lexend,system-ui,sans-serif;font-weight:800;text-decoration:none;padding:6px 10px;border-radius:10px;box-shadow:0 3px 0 #8a6d2a;font-size:14px}#status{font-family:Lexend,system-ui,sans-serif}</style>
-	</head>
-	<body>
-		<a id="site-back" href="../">&larr; Back</a>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
+  <!-- PAUSE / PILGRIM MENU MODAL -->
+  <div id="menu-overlay" class="modal-overlay hidden">
+    <div class="menu-card boxed-panel">
+      <div class="modal-title-box">
+        <h2>Pilgrim Menu</h2>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-cell"><span>Level</span><strong id="menu-level">1</strong></div>
+        <div class="stat-cell"><span>XP</span><strong id="menu-xp">0</strong></div>
+        <div class="stat-cell"><span>Coins</span><strong id="menu-coins">45</strong></div>
+      </div>
+      <div class="skill-box">
+        <div id="menu-spellsword-desc">Spellsword Skill: Wield Sword &amp; Magic together (50 XP).</div>
+        <button id="btn-learn-spellsword" type="button" class="btn-gold">Learn Spellsword</button>
+      </div>
+      <div class="menu-buttons">
+        <button id="btn-menu-resume" type="button" class="btn-wood">Resume</button>
+        <button id="btn-menu-kit" type="button" class="btn-stone">Construction Kit</button>
+        <button id="btn-menu-title" type="button" class="btn-stone">Title Screen</button>
+      </div>
+    </div>
+  </div>
 
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
+  <!-- ONE GLOBAL DIALOGUE & PERSUASION OVERLAY -->
+  <div id="dialogue-overlay" class="modal-overlay hidden">
+    <!-- Morrowind-Style Boxed Talk Window -->
+    <div id="talk-panel" class="dlg-window boxed-panel hidden">
+      <div class="dlg-header">
+        <div class="portrait-box">
+          <canvas id="talk-portrait" width="64" height="64"></canvas>
+        </div>
+        <div class="dlg-identity">
+          <div class="id-box">
+            <span id="talk-npc-name" class="npc-name">Citizen</span>
+            <span id="talk-npc-trade" class="npc-trade">Villager</span>
+          </div>
+          <div class="mood-box">
+            <div id="talk-mood-text" class="mood-text">Warm · Mood 55/100</div>
+            <div class="mood-track"><div id="talk-mood-fill" class="mood-fill"></div></div>
+          </div>
+        </div>
+      </div>
 
-		<div id="status">
-			<img id="status-splash" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
+      <div class="dlg-main">
+        <div id="talk-log" class="dlg-log-box"></div>
+        <div class="dlg-topics-wrap">
+          <div class="topics-header">Topics</div>
+          <div id="talk-topics" class="dlg-topics-box"></div>
+        </div>
+      </div>
 
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4747088,"index.wasm":35376909},"focusCanvas":true,"gdextensionLibs":[]};
-const GODOT_THREADS_ENABLED = false;
-const engine = new Engine(GODOT_CONFIG);
+      <div class="dlg-footer">
+        <button id="btn-talk-persuade" type="button" class="btn-gold">Persuade</button>
+        <button id="btn-talk-goodbye" type="button" class="btn-wood">Goodbye</button>
+      </div>
+    </div>
 
-(function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
+    <!-- Oblivion-Style Persuasion Wheel -->
+    <div id="wheel-panel" class="wheel-window boxed-panel hidden">
+      <div class="dlg-header">
+        <div class="portrait-box">
+          <canvas id="wheel-portrait" width="64" height="64"></canvas>
+        </div>
+        <div class="dlg-identity">
+          <div class="id-box">
+            <span id="wheel-npc-name" class="npc-name">Citizen</span>
+            <span id="wheel-round" class="npc-trade">Round 1 / 3</span>
+          </div>
+          <div class="mood-box">
+            <div id="wheel-mood-text" class="mood-text">Warm · Mood 55/100</div>
+            <div class="mood-track"><div id="wheel-mood-fill" class="mood-fill"></div></div>
+          </div>
+        </div>
+      </div>
 
-	let initializing = true;
-	let statusMode = '';
+      <div class="wheel-stage">
+        <div class="wheel-svg-box">
+          <svg id="wheel-svg" viewBox="0 0 180 180" width="152" height="152" aria-label="Persuasion wheel"></svg>
+        </div>
+        <div class="wheel-btn-grid">
+          <button id="btn-w-admire" type="button" class="wheel-act-btn act-admire">Admire</button>
+          <button id="btn-w-joke" type="button" class="wheel-act-btn act-joke">Joke</button>
+          <button id="btn-w-coerce" type="button" class="wheel-act-btn act-coerce">Coerce</button>
+          <button id="btn-w-boast" type="button" class="wheel-act-btn act-boast">Boast</button>
+        </div>
+      </div>
 
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
+      <div id="wheel-feedback" class="wheel-feedback-box">Choose a wedge to shift their mood.</div>
 
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
+      <div class="wheel-footer">
+        <button id="btn-wheel-rotate" type="button" class="btn-stone">Rotate</button>
+        <button id="btn-wheel-bribe" type="button" class="btn-gold">Bribe (10c)</button>
+        <button id="btn-wheel-back" type="button" class="btn-wood">Back to Talk</button>
+      </div>
+    </div>
+  </div>
 
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occured');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
+  <!-- CASA CONSTRUCTION KIT -->
+  <div id="kit-overlay" class="kit-screen hidden">
+    <div class="kit-shell boxed-panel">
+      <div class="kit-topbar">
+        <div class="kit-name-wrap">
+          <input id="kit-level-name" type="text" maxlength="40" value="Little Plaza" aria-label="Level name" />
+          <button id="btn-kit-play" type="button" class="btn-gold">Play this level</button>
+        </div>
+        <button id="btn-kit-close" type="button" class="btn-wood">Close</button>
+      </div>
 
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
+      <div class="kit-toolbar">
+        <button id="kit-tool-place" type="button" class="kit-btn active">Place</button>
+        <button id="kit-tool-move" type="button" class="kit-btn">Move</button>
+        <button id="kit-tool-rotate" type="button" class="kit-btn">Rotate</button>
+        <button id="kit-tool-delete" type="button" class="kit-btn">Delete</button>
+        <button id="kit-tool-edit" type="button" class="kit-btn">Edit</button>
+        <button id="kit-btn-save" type="button" class="kit-btn">Save</button>
+        <button id="kit-btn-load" type="button" class="kit-btn">Load</button>
+        <button id="kit-btn-new" type="button" class="kit-btn">New</button>
+        <button id="kit-btn-sample" type="button" class="kit-btn">Sample</button>
+        <button id="kit-btn-export" type="button" class="kit-btn">Export</button>
+        <button id="kit-btn-import" type="button" class="kit-btn">Import</button>
+        <input id="kit-import-input" type="file" accept=".json,.casa.json" class="hidden" />
+      </div>
 
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				navigator.serviceWorker.getRegistration().then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			}).then(() => {
-				window.location.reload();
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
-}());
-		</script>
-	</body>
+      <div class="kit-cats">
+        <button id="kit-cat-blocks" type="button" class="kit-cat-btn active">Blocks</button>
+        <button id="kit-cat-props" type="button" class="kit-cat-btn">Props</button>
+        <button id="kit-cat-npcs" type="button" class="kit-cat-btn">NPCs</button>
+        <button id="kit-cat-foes" type="button" class="kit-cat-btn">Foes</button>
+        <button id="kit-cat-spawn" type="button" class="kit-cat-btn">Spawn</button>
+      </div>
+
+      <div id="kit-palette" class="kit-palette"></div>
+
+      <div class="kit-canvas-wrap">
+        <canvas id="kit-canvas" width="448" height="448"></canvas>
+      </div>
+
+      <div id="kit-status" class="kit-status-box">Tap any tile to place blocks, props, NPCs, or foes.</div>
+    </div>
+
+    <!-- NPC Edit Sub-Modal -->
+    <div id="kit-npc-modal" class="modal-overlay hidden">
+      <div class="menu-card boxed-panel">
+        <div class="modal-title-box"><h2>Edit NPC</h2></div>
+        <label class="field-box"><span>Name</span><input id="kit-npc-name" type="text" maxlength="32" /></label>
+        <label class="field-box"><span>Face &amp; Story Seed</span><input id="kit-npc-seed" type="number" /></label>
+        <label class="field-box"><span>Custom Topic Title</span><input id="kit-npc-topic-title" type="text" maxlength="32" /></label>
+        <label class="field-box"><span>Custom Topic Reply</span><textarea id="kit-npc-topic-text" rows="3"></textarea></label>
+        <div class="menu-buttons">
+          <button id="kit-npc-save" type="button" class="btn-gold">Save NPC</button>
+          <button id="kit-npc-cancel" type="button" class="btn-stone">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
 </html>
-

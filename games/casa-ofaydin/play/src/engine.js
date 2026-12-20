@@ -1,0 +1,1001 @@
+// Casa O'Faydin (Later Earth) — Daggerfall + Minecraft 2.5D Pixel-Art Three.js Engine
+import * as THREE from "../vendor/three.module.min.js";
+import { audio } from "./audio.js";
+import { createCitizenSpriteCanvas } from "./faces.js";
+import { getNpcMood, getPlayerState, rollNpcProfile, savePlayerState } from "./backstories.js";
+import { BLOCK_CATALOG, FOE_CATALOG, GRID_SIZE, PROP_CATALOG } from "./worldData.js";
+import { clamp, safeInt } from "./utils.js";
+
+const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
+const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
+const FOE_MAP = Object.fromEntries(FOE_CATALOG.map((f) => [f.id, f]));
+
+const TEXTURE_PATHS = {
+  grass: "art/textures/grass.png",
+  grass_side: "art/textures/grass_side.png",
+  dirt: "art/textures/dirt.png",
+  cobble: "art/textures/cobble.png",
+  stone: "art/textures/stone.png",
+  brick: "art/textures/brick.png",
+  timber: "art/textures/timber.png",
+  plaster: "art/textures/plaster.png",
+  roof: "art/textures/roof.png",
+  sand: "art/textures/sand.png",
+  water: "art/textures/water.png",
+  door: "art/textures/door.png",
+};
+
+const FX_PATHS = {
+  spark: "art/sprites/fx_spark.png",
+  magic: "art/sprites/fx_magic.png",
+  hit: "art/sprites/fx_hit.png",
+  dust: "art/sprites/fx_dust.png",
+  hero: "art/sprites/hero.png",
+};
+
+export class CasaEngine {
+  constructor(canvas, minimapCanvas, callbacks = {}) {
+    this.canvas = canvas;
+    this.minimapCanvas = minimapCanvas;
+    this.cb = callbacks;
+
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x82c8fa);
+    this.scene.fog = new THREE.Fog(0x82c8fa, 18, 44);
+
+    this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 80);
+
+    // Warm sunlit lighting
+    const hemi = new THREE.HemisphereLight(0xfff8e4, 0x567a48, 1.05);
+    this.scene.add(hemi);
+    const sun = new THREE.DirectionalLight(0xfff4d6, 0.95);
+    sun.position.set(16, 28, 14);
+    this.scene.add(sun);
+
+    this.worldGroup = new THREE.Group();
+    this.scene.add(this.worldGroup);
+
+    this.texLoader = new THREE.TextureLoader();
+    this.textures = {};
+    this.spriteTextures = {};
+
+    this.level = null;
+    this.isKitPlay = false;
+    this.running = false;
+    this.paused = false;
+
+    // Player physics & stats
+    this.player = {
+      x: 15.5,
+      y: 0,
+      z: 18.8,
+      vy: 0,
+      yaw: 0,
+      pitch: 0,
+      grounded: true,
+      hp: 100,
+      maxHp: 100,
+      mp: 100,
+      maxMp: 100,
+      stamina: 100,
+      maxStamina: 100,
+      stance: "sword", // "sword" | "magic" | "spellsword"
+      cameraMode: "first", // "first" | "third"
+      attackCooldown: 0,
+      invulnTimer: 0,
+      stepTimer: 0,
+    };
+
+    this.heroSprite = null;
+    this.npcs = [];
+    this.foes = [];
+    this.props = [];
+    this.particles = [];
+    this.projectiles = [];
+    this.flashLights = [];
+    this.solidCircles = [];
+
+    // Input state
+    this.keys = new Set();
+    this.joy = { x: 0, y: 0 };
+    this.draggingLook = false;
+    this.lastPointer = { x: 0, y: 0 };
+
+    this.nearestNpc = null;
+    this.musicCheckTimer = 0;
+    this.shrineHealTimer = 0;
+    this.lastTime = 0;
+    this._raf = null;
+
+    this._initAssets();
+    this._bindInputs();
+    this.resize();
+  }
+
+  _loadPixelTex(url) {
+    const tex = this.texLoader.load(url);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _initAssets() {
+    for (const [k, url] of Object.entries(TEXTURE_PATHS)) {
+      this.textures[k] = this._loadPixelTex(url);
+    }
+    for (const [k, url] of Object.entries(FX_PATHS)) {
+      this.spriteTextures[k] = this._loadPixelTex(url);
+    }
+    for (const p of PROP_CATALOG) {
+      this.spriteTextures[`prop_${p.id}`] = this._loadPixelTex(p.sprite);
+    }
+    for (const f of FOE_CATALOG) {
+      this.spriteTextures[`foe_${f.id}`] = this._loadPixelTex(f.sprite);
+    }
+  }
+
+  _bindInputs() {
+    window.addEventListener("resize", () => this.resize());
+    window.addEventListener("keydown", (e) => {
+      if (!this.running || this.paused) return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+      const code = e.code;
+      this.keys.add(code);
+      if (code === "Space") {
+        e.preventDefault();
+        this.jump();
+      } else if (code === "KeyE" || code === "KeyF") {
+        if (this.nearestNpc && this.cb.onTalkNpc) {
+          this.cb.onTalkNpc(this.nearestNpc);
+        }
+      } else if (code === "KeyJ") {
+        this.attackOrCast();
+      } else if (code === "KeyR" || code === "Tab") {
+        e.preventDefault();
+        this.cycleStance();
+      } else if (code === "KeyV") {
+        this.toggleCameraMode();
+      }
+    });
+    window.addEventListener("keyup", (e) => {
+      this.keys.delete(e.code);
+    });
+
+    // Pointer look on 3D canvas (works for mouse drag & touch drag!)
+    const c = this.canvas;
+    c.addEventListener("pointerdown", (e) => {
+      if (!this.running || this.paused) return;
+      audio.unlock();
+      this.draggingLook = true;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this._downPos = { x: e.clientX, y: e.clientY, t: performance.now() };
+      c.setPointerCapture?.(e.pointerId);
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (!this.draggingLook || !this.running || this.paused) return;
+      const dx = e.clientX - this.lastPointer.x;
+      const dy = e.clientY - this.lastPointer.y;
+      this.lastPointer = { x: e.clientX, y: e.clientY };
+      this.player.yaw -= dx * 0.0055;
+      this.player.pitch = clamp(this.player.pitch - dy * 0.004, -0.55, 0.55);
+    });
+    const endDrag = (e) => {
+      if (!this.draggingLook) return;
+      this.draggingLook = false;
+      if (this._downPos) {
+        const dist = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
+        const dt = performance.now() - this._downPos.t;
+        // Quick tap/click on canvas: if pointer is mouse left button, attack or talk
+        if (dist < 10 && dt < 260 && e.pointerType === "mouse") {
+          this.attackOrCast();
+        }
+      }
+    };
+    c.addEventListener("pointerup", endDrag);
+    c.addEventListener("pointercancel", endDrag);
+  }
+
+  setJoystick(nx, ny) {
+    this.joy.x = clamp(nx, -1, 1);
+    this.joy.y = clamp(ny, -1, 1);
+  }
+
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / Math.max(1, h);
+    this.camera.updateProjectionMatrix();
+  }
+
+  clearWorld() {
+    while (this.worldGroup.children.length > 0) {
+      const child = this.worldGroup.children[0];
+      this.worldGroup.remove(child);
+      if (child.geometry) child.geometry.dispose?.();
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose?.());
+        else child.material.dispose?.();
+      }
+    }
+    this.npcs = [];
+    this.foes = [];
+    this.props = [];
+    this.particles = [];
+    this.projectiles = [];
+    this.flashLights = [];
+    this.solidCircles = [];
+    this.heroSprite = null;
+  }
+
+  loadLevel(levelData, { isKitPlay = false } = {}) {
+    this.clearWorld();
+    this.level = levelData;
+    this.isKitPlay = isKitPlay;
+
+    const size = levelData.size || GRID_SIZE;
+
+    // 1. Build batched InstancedMesh for ground tiles
+    const groundBuckets = {};
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        const t = (levelData.ground[z] && levelData.ground[z][x]) || "grass";
+        (groundBuckets[t] ||= []).push([x, z]);
+      }
+    }
+    const tileGeo = new THREE.BoxGeometry(1, 0.5, 1);
+    const dummy = new THREE.Object3D();
+
+    for (const [type, coords] of Object.entries(groundBuckets)) {
+      const topTex = this.textures[type] || this.textures.grass;
+      const sideTex = type === "grass" ? this.textures.grass_side : topTex;
+      const mats =
+        type === "grass"
+          ? [
+              new THREE.MeshLambertMaterial({ map: sideTex }),
+              new THREE.MeshLambertMaterial({ map: sideTex }),
+              new THREE.MeshLambertMaterial({ map: topTex }),
+              new THREE.MeshLambertMaterial({ map: this.textures.dirt }),
+              new THREE.MeshLambertMaterial({ map: sideTex }),
+              new THREE.MeshLambertMaterial({ map: sideTex }),
+            ]
+          : new THREE.MeshLambertMaterial({
+              map: topTex,
+              transparent: type === "water",
+              opacity: type === "water" ? 0.88 : 1,
+            });
+      const mesh = new THREE.InstancedMesh(tileGeo, mats, coords.length);
+      const yPos = type === "water" ? -0.34 : -0.25;
+      coords.forEach(([x, z], idx) => {
+        dummy.position.set(x + 0.5, yPos, z + 0.5);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.worldGroup.add(mesh);
+    }
+
+    // 2. Build batched InstancedMesh for wall blocks (stone, brick, plaster, roof, timber, door)
+    const wallBuckets = {};
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        const w = levelData.walls[z] && levelData.walls[z][x];
+        if (!w) continue;
+        const def = BLOCK_MAP[w] || BLOCK_MAP.stone;
+        const h = Math.max(1, def.height || 2);
+        if (w === "roof") {
+          // Elevated roof slab
+          (wallBuckets.roof ||= []).push([x, 2, z]);
+        } else if (w === "door") {
+          (wallBuckets.door ||= []).push([x, 0, z]);
+          (wallBuckets.plaster ||= []).push([x, 1, z]);
+        } else {
+          for (let y = 0; y < h; y++) {
+            (wallBuckets[w] ||= []).push([x, y, z]);
+          }
+        }
+      }
+    }
+    const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+    for (const [type, coords] of Object.entries(wallBuckets)) {
+      const tex = this.textures[type] || this.textures.stone;
+      const mat = new THREE.MeshLambertMaterial({ map: tex });
+      const mesh = new THREE.InstancedMesh(cubeGeo, mat, coords.length);
+      coords.forEach(([x, y, z], idx) => {
+        dummy.position.set(x + 0.5, y + 0.5, z + 0.5);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      this.worldGroup.add(mesh);
+    }
+
+    // 3. Place 2D billboard sprites for Props (with warm lamp lights!)
+    let lightCount = 0;
+    for (const p of levelData.props || []) {
+      const def = PROP_MAP[p.type] || PROP_MAP.crate;
+      const tex = this.spriteTextures[`prop_${def.id}`];
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(def.w, def.h, 1);
+      sprite.position.set(p.x, def.h * 0.5, p.z);
+      this.worldGroup.add(sprite);
+      this.props.push({ ...p, def, sprite });
+      if (def.solid) {
+        this.solidCircles.push({ x: p.x, z: p.z, r: 0.42 });
+      }
+      if (def.light && lightCount < 8) {
+        const pl = new THREE.PointLight(0xffcf70, 1.5, 8.5, 1.6);
+        pl.position.set(p.x, def.h * 0.85, p.z);
+        this.worldGroup.add(pl);
+        lightCount++;
+      }
+    }
+
+    // 4. Place Citizens (2D pixel billboard sprites with modular faces & live mood!)
+    for (const rawNpc of levelData.npcs || []) {
+      const profile = rollNpcProfile(rawNpc);
+      const mood = getNpcMood(profile.id, profile.baseMood, this.isKitPlay);
+      const canvas = createCitizenSpriteCanvas(profile.seed, mood);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(1.15, 1.72, 1);
+      sprite.position.set(rawNpc.x, 0.86, rawNpc.z);
+      this.worldGroup.add(sprite);
+
+      // Crisp pixel name tag above NPC
+      const tagSprite = this._makeNameTag(profile.name, mood);
+      tagSprite.position.set(rawNpc.x, 1.98, rawNpc.z);
+      this.worldGroup.add(tagSprite);
+
+      this.npcs.push({
+        profile,
+        x: rawNpc.x,
+        z: rawNpc.z,
+        baseY: 0.86,
+        phase: Math.random() * Math.PI * 2,
+        sprite,
+        tex,
+        tagSprite,
+      });
+    }
+
+    // 5. Place Eye-Level Foes (2D pixel billboard sprites!)
+    for (const rawFoe of levelData.foes || []) {
+      const def = FOE_MAP[rawFoe.type] || FOE_MAP.slime;
+      const tex = this.spriteTextures[`foe_${def.id}`];
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(def.w, def.h, 1);
+      // Positioned at comfortable eye-level height for easy combat
+      const baseY = Math.max(0.75, def.h * 0.52);
+      sprite.position.set(rawFoe.x, baseY, rawFoe.z);
+      this.worldGroup.add(sprite);
+
+      this.foes.push({
+        id: rawFoe.id || `foe_${Math.random().toString(36).slice(2, 7)}`,
+        def,
+        x: rawFoe.x,
+        z: rawFoe.z,
+        homeX: rawFoe.x,
+        homeZ: rawFoe.z,
+        baseY,
+        hp: def.hp,
+        maxHp: def.hp,
+        alive: true,
+        hitFlash: 0,
+        attackTimer: 0,
+        phase: Math.random() * Math.PI * 2,
+        sprite,
+      });
+    }
+
+    // 6. Hero 3rd-person 2D pixel billboard sprite
+    const heroMat = new THREE.SpriteMaterial({
+      map: this.spriteTextures.hero,
+      transparent: true,
+      alphaTest: 0.1,
+    });
+    this.heroSprite = new THREE.Sprite(heroMat);
+    this.heroSprite.scale.set(1.1, 1.65, 1);
+    this.heroSprite.visible = this.player.cameraMode === "third";
+    this.worldGroup.add(this.heroSprite);
+
+    // 7. Reset player position & vitals
+    const sp = levelData.spawn || { x: 15.5, z: 18.8, yaw: 0 };
+    this.player.x = sp.x;
+    this.player.z = sp.z;
+    this.player.y = 0;
+    this.player.vy = 0;
+    this.player.yaw = sp.yaw || 0;
+    this.player.pitch = 0;
+    this.player.grounded = true;
+    this.player.hp = this.player.maxHp;
+    this.player.mp = this.player.maxMp;
+    this.player.stamina = this.player.maxStamina;
+
+    this._updateCamera(0);
+    this._drawMinimap();
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  _makeNameTag(name, mood) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 56;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "rgba(28, 22, 16, 0.85)";
+    ctx.fillRect(6, 8, 244, 40);
+    ctx.strokeStyle = mood >= 70 ? "#7ee06e" : mood >= 40 ? "#e6c46a" : "#e86e5c";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 10, 240, 36);
+    ctx.font = "bold 22px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff6de";
+    ctx.fillText(name.slice(0, 18), 128, 29);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+    spr.scale.set(1.75, 0.38, 1);
+    return spr;
+  }
+
+  refreshNpcSprite(npcId, newMood) {
+    const npc = this.npcs.find((n) => n.profile.id === npcId);
+    if (!npc) return;
+    const canvas = createCitizenSpriteCanvas(npc.profile.seed, newMood);
+    const newTex = new THREE.CanvasTexture(canvas);
+    newTex.magFilter = THREE.NearestFilter;
+    newTex.minFilter = THREE.NearestFilter;
+    newTex.colorSpace = THREE.SRGBColorSpace;
+    npc.sprite.material.map.dispose();
+    npc.sprite.material.map = newTex;
+    npc.sprite.material.needsUpdate = true;
+
+    // Update name tag border color
+    this.worldGroup.remove(npc.tagSprite);
+    npc.tagSprite.material.map.dispose();
+    npc.tagSprite.material.dispose();
+    npc.tagSprite = this._makeNameTag(npc.profile.name, newMood);
+    npc.tagSprite.position.set(npc.x, 1.98, npc.z);
+    this.worldGroup.add(npc.tagSprite);
+
+    // Celebratory or fiery pixel sparks!
+    this.spawnBurst(npc.x, 1.3, npc.z, newMood >= 70 ? "spark" : "hit", 10, newMood >= 70 ? 0xffeb70 : 0xff7048);
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this.paused = false;
+    this.lastTime = performance.now();
+    const loop = (now) => {
+      if (!this.running) return;
+      const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+      this.lastTime = now;
+      if (!this.paused) {
+        this._tick(dt, now * 0.001);
+      }
+      this.renderer.render(this.scene, this.camera);
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    this.running = false;
+    if (this._raf) cancelAnimationFrame(this._raf);
+    this._raf = null;
+  }
+
+  setPaused(flag) {
+    this.paused = Boolean(flag);
+  }
+
+  toggleCameraMode() {
+    this.player.cameraMode = this.player.cameraMode === "first" ? "third" : "first";
+    if (this.heroSprite) {
+      this.heroSprite.visible = this.player.cameraMode === "third";
+    }
+    audio.playSfx("camera_flip_whoosh", 0.7);
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  cycleStance() {
+    const pState = getPlayerState(this.isKitPlay);
+    const list = pState.spellswordUnlocked ? ["sword", "magic", "spellsword"] : ["sword", "magic"];
+    const idx = list.indexOf(this.player.stance);
+    this.player.stance = list[(idx + 1) % list.length];
+    audio.playSfx("ui_click", 0.8);
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  setStance(stance) {
+    this.player.stance = stance;
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  jump() {
+    if (!this.player.grounded || this.player.stamina < 8) return;
+    this.player.vy = 6.9; // Bouncy, joyful jump!
+    this.player.grounded = false;
+    this.player.stamina = Math.max(0, this.player.stamina - 8);
+    audio.playSfx("jump", 0.8);
+    this.spawnBurst(this.player.x, 0.25, this.player.z, "dust", 6, 0xfff0d0);
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  attackOrCast() {
+    if (this.player.attackCooldown > 0) return;
+    audio.unlock();
+    const stance = this.player.stance;
+    this.player.attackCooldown = 0.36;
+
+    const doSword = stance === "sword" || stance === "spellsword";
+    const doMagic = (stance === "magic" || stance === "spellsword") && this.player.mp >= 10;
+
+    this.cb.onWeaponAnimate?.(stance);
+
+    const fx = -Math.sin(this.player.yaw);
+    const fz = -Math.cos(this.player.yaw);
+
+    if (doSword) {
+      audio.playSfx("sword_swing", 0.85);
+      this.player.stamina = Math.max(0, this.player.stamina - 6);
+      // Generous vertical auto-aim melee arc
+      const hitX = this.player.x + fx * 1.45;
+      const hitZ = this.player.z + fz * 1.45;
+      this.spawnBurst(hitX, this.player.y + 1.15, hitZ, "spark", 6, 0xffe484);
+
+      for (const foe of this.foes) {
+        if (!foe.alive) continue;
+        const dx = foe.x - this.player.x;
+        const dz = foe.z - this.player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 2.85) {
+          const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
+          if (dot > 0.25 || dist < 1.3) {
+            this._damageFoe(foe, 18);
+          }
+        }
+      }
+    }
+
+    if (doMagic) {
+      audio.playSfx("lux_spell", 0.85);
+      this.player.mp = Math.max(0, this.player.mp - 10);
+      // Generous auto-aim toward closest visible foe in front!
+      let dirX = fx;
+      let dirZ = fz;
+      let bestScore = 999;
+      for (const foe of this.foes) {
+        if (!foe.alive) continue;
+        const dx = foe.x - this.player.x;
+        const dz = foe.z - this.player.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 13) {
+          const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
+          if (dot > 0.45 && dist < bestScore) {
+            bestScore = dist;
+            dirX = dx / dist;
+            dirZ = dz / dist;
+          }
+        }
+      }
+      const mat = new THREE.SpriteMaterial({ map: this.spriteTextures.magic, transparent: true });
+      const spr = new THREE.Sprite(mat);
+      spr.scale.set(0.65, 0.65, 1);
+      spr.position.set(this.player.x + dirX * 0.7, this.player.y + 1.25, this.player.z + dirZ * 0.7);
+      this.worldGroup.add(spr);
+      this.projectiles.push({
+        sprite: spr,
+        vx: dirX * 13,
+        vz: dirZ * 13,
+        life: 1.4,
+        dmg: 22,
+      });
+      this.spawnBurst(spr.position.x, spr.position.y, spr.position.z, "magic", 5, 0x70dcff);
+    }
+
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  _damageFoe(foe, dmg) {
+    foe.hp -= dmg;
+    foe.hitFlash = 0.22;
+    foe.sprite.material.color.setHex(0xff8060);
+    audio.playSfx("sword_hit", 0.9);
+    this.spawnBurst(foe.x, foe.baseY + 0.2, foe.z, "hit", 10, 0xffaa44);
+
+    if (foe.hp <= 0 && foe.alive) {
+      foe.alive = false;
+      this.worldGroup.remove(foe.sprite);
+      this.spawnBurst(foe.x, foe.baseY + 0.3, foe.z, "hit", 16, 0xffdc55);
+      audio.playSfx("coin", 0.85);
+
+      const st = getPlayerState(this.isKitPlay);
+      const prevLevel = st.level;
+      st.xp = safeInt(st.xp + foe.def.xp);
+      st.coins = safeInt(st.coins + foe.def.coins);
+      st.foesDefeated = safeInt(st.foesDefeated + 1);
+      // Mark any active clear_pests quest ready!
+      for (const npc of this.npcs) {
+        if (npc.profile.favor.kind === "clear_pests" && st.quests[npc.profile.id] === "active") {
+          st.quests[npc.profile.id] = "ready";
+        }
+      }
+      const saved = savePlayerState(st, this.isKitPlay);
+      if (saved.level > prevLevel) {
+        audio.playSfx("level_up_fanfare", 0.9);
+        this.cb.onToast?.(`Level ${saved.level}! +${foe.def.xp} XP, +${foe.def.coins} coins`);
+      } else {
+        this.cb.onToast?.(`Defeated ${foe.def.label}! +${foe.def.xp} XP, +${foe.def.coins} coins`);
+      }
+    }
+  }
+
+  spawnBurst(x, y, z, kind = "spark", count = 8, lightHex = 0xffe070) {
+    const tex = this.spriteTextures[kind] || this.spriteTextures.spark;
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 1 });
+      const spr = new THREE.Sprite(mat);
+      const sc = kind === "hit" ? 0.55 : 0.38;
+      spr.scale.set(sc, sc, 1);
+      spr.position.set(x, y, z);
+      this.worldGroup.add(spr);
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.2 + Math.random() * 2.8;
+      this.particles.push({
+        sprite: spr,
+        vx: Math.cos(ang) * spd,
+        vy: 1.5 + Math.random() * 2.5,
+        vz: Math.sin(ang) * spd,
+        life: 0.42 + Math.random() * 0.25,
+        maxLife: 0.65,
+      });
+    }
+    // Brief dynamic flash light
+    if (this.flashLights.length < 4) {
+      const pl = new THREE.PointLight(lightHex, 2.2, 7, 2);
+      pl.position.set(x, y, z);
+      this.worldGroup.add(pl);
+      this.flashLights.push({ light: pl, life: 0.22 });
+    }
+  }
+
+  _isSolidAt(x, z) {
+    const size = this.level?.size || GRID_SIZE;
+    if (x < 0.7 || z < 0.7 || x > size - 0.7 || z > size - 0.7) return true;
+    const gx = Math.floor(x);
+    const gz = Math.floor(z);
+    const w = this.level.walls[gz] && this.level.walls[gz][gx];
+    if (w && w !== "door") return true;
+    for (const c of this.solidCircles) {
+      if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
+    }
+    return false;
+  }
+
+  _tick(dt, t) {
+    // 1. Movement input (keyboard + touch joystick)
+    let moveFwd = 0;
+    let moveRight = 0;
+    if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) moveFwd += 1;
+    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) moveFwd -= 1;
+    if (this.keys.has("KeyD")) moveRight += 1;
+    if (this.keys.has("KeyA")) moveRight -= 1;
+    if (this.keys.has("ArrowLeft") || this.keys.has("KeyQ")) this.player.yaw += 2.2 * dt;
+    if (this.keys.has("ArrowRight")) this.player.yaw -= 2.2 * dt;
+
+    moveFwd -= this.joy.y;
+    moveRight += this.joy.x;
+
+    const mag = Math.hypot(moveFwd, moveRight);
+    if (mag > 1) {
+      moveFwd /= mag;
+      moveRight /= mag;
+    }
+
+    const speed = 5.4;
+    const sinY = Math.sin(this.player.yaw);
+    const cosY = Math.cos(this.player.yaw);
+    const vx = (-sinY * moveFwd + cosY * moveRight) * speed;
+    const vz = (-cosY * moveFwd - sinY * moveRight) * speed;
+
+    const nx = this.player.x + vx * dt;
+    if (!this._isSolidAt(nx, this.player.z)) this.player.x = nx;
+    const nz = this.player.z + vz * dt;
+    if (!this._isSolidAt(this.player.x, nz)) this.player.z = nz;
+
+    // Footsteps
+    if (mag > 0.2 && this.player.grounded) {
+      this.player.stepTimer -= dt;
+      if (this.player.stepTimer <= 0) {
+        this.player.stepTimer = 0.38;
+        const gx = clamp(Math.floor(this.player.x), 0, GRID_SIZE - 1);
+        const gz = clamp(Math.floor(this.player.z), 0, GRID_SIZE - 1);
+        const tile = this.level?.ground[gz]?.[gx] || "grass";
+        audio.playSfx(tile === "cobble" ? "footstep_stone" : "footstep_dirt", 0.35);
+      }
+    }
+
+    // 2. Vertical Jump Physics
+    if (!this.player.grounded || this.player.vy !== 0) {
+      this.player.vy -= 18.5 * dt;
+      this.player.y += this.player.vy * dt;
+      if (this.player.y <= 0) {
+        this.player.y = 0;
+        this.player.vy = 0;
+        this.player.grounded = true;
+        audio.playSfx("land", 0.5);
+        this.spawnBurst(this.player.x, 0.15, this.player.z, "dust", 4, 0xfff0d0);
+      }
+    }
+
+    // 3. Regen stamina, magic, and shrine healing
+    this.player.stamina = Math.min(this.player.maxStamina, this.player.stamina + 16 * dt);
+    this.player.mp = Math.min(this.player.maxMp, this.player.mp + 7.5 * dt);
+    this.player.attackCooldown = Math.max(0, this.player.attackCooldown - dt);
+    this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
+
+    // Check Pilgrim's Shrine healing & quest landmarks (pond/well/shrine)
+    this.shrineHealTimer -= dt;
+    for (const pr of this.props) {
+      const d = Math.hypot(this.player.x - pr.x, this.player.z - pr.z);
+      if (pr.def.heals && d < 2.6 && this.shrineHealTimer <= 0 && (this.player.hp < 100 || this.player.mp < 100)) {
+        this.player.hp = Math.min(this.player.maxHp, this.player.hp + 25);
+        this.player.mp = Math.min(this.player.maxMp, this.player.mp + 25);
+        this.shrineHealTimer = 2.0;
+        audio.playSfx("fairy_refill_chime", 0.65);
+        this.spawnBurst(pr.x, 1.5, pr.z, "spark", 8, 0xffe478);
+        this.cb.onToast?.("Pilgrim's Shrine restores your strength!");
+      }
+      if ((pr.type === "well" || pr.type === "shrine") && d < 2.8) {
+        this._markQuestKindReady("heirloom");
+      }
+    }
+    // Pond landmark for lost_pet favor
+    const gx = clamp(Math.floor(this.player.x), 0, GRID_SIZE - 1);
+    const gz = clamp(Math.floor(this.player.z), 0, GRID_SIZE - 1);
+    if (this.level?.ground[gz]?.[gx] === "sand" || this.level?.ground[gz]?.[gx] === "water") {
+      this._markQuestKindReady("lost_pet");
+    }
+
+    // 4. Animate NPCs & find nearest talkable NPC
+    let closest = null;
+    let closestDist = 3.2;
+    for (const npc of this.npcs) {
+      npc.sprite.position.y = npc.baseY + Math.sin(t * 2.2 + npc.phase) * 0.04;
+      const d = Math.hypot(npc.x - this.player.x, npc.z - this.player.z);
+      if (d < closestDist) {
+        closestDist = d;
+        closest = npc;
+      }
+    }
+    if (closest !== this.nearestNpc) {
+      this.nearestNpc = closest;
+      this.cb.onNearestNpc?.(closest);
+    }
+
+    // 5. Update Eye-Level Foes
+    let nearFoe = false;
+    for (const foe of this.foes) {
+      if (!foe.alive) continue;
+      if (foe.hitFlash > 0) {
+        foe.hitFlash -= dt;
+        if (foe.hitFlash <= 0) foe.sprite.material.color.setHex(0xffffff);
+      }
+      const dx = this.player.x - foe.x;
+      const dz = this.player.z - foe.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 10) nearFoe = true;
+
+      if (dist < 8.5 && dist > 1.25) {
+        const step = foe.def.speed * dt;
+        const nxF = foe.x + (dx / dist) * step;
+        const nzF = foe.z + (dz / dist) * step;
+        if (!this._isSolidAt(nxF, foe.z)) foe.x = nxF;
+        if (!this._isSolidAt(foe.x, nzF)) foe.z = nzF;
+      } else if (dist <= 1.35) {
+        foe.attackTimer -= dt;
+        if (foe.attackTimer <= 0 && this.player.invulnTimer <= 0) {
+          foe.attackTimer = 1.35;
+          this.player.invulnTimer = 0.65;
+          this.player.hp = Math.max(10, this.player.hp - foe.def.dmg); // Gentle, kid-friendly floor at 10 HP or respawn at shrine
+          audio.playSfx("bug_hiss", 0.6);
+          this.spawnBurst(this.player.x, this.player.y + 1.0, this.player.z, "hit", 5, 0xff6040);
+        }
+      }
+      foe.sprite.position.set(foe.x, foe.baseY + Math.abs(Math.sin(t * 4.2 + foe.phase)) * 0.14, foe.z);
+    }
+
+    // 6. Update Magic Projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      p.sprite.position.x += p.vx * dt;
+      p.sprite.position.z += p.vz * dt;
+      let hit = p.life <= 0 || this._isSolidAt(p.sprite.position.x, p.sprite.position.z);
+      if (!hit) {
+        for (const foe of this.foes) {
+          if (!foe.alive) continue;
+          if (Math.hypot(foe.x - p.sprite.position.x, foe.z - p.sprite.position.z) < 0.95) {
+            this._damageFoe(foe, p.dmg);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) {
+        this.spawnBurst(p.sprite.position.x, p.sprite.position.y, p.sprite.position.z, "magic", 7, 0x70dcff);
+        this.worldGroup.remove(p.sprite);
+        p.sprite.material.dispose();
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    // 7. Update Particles & Flash Lights
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life -= dt;
+      pt.vy -= 9.8 * dt;
+      pt.sprite.position.x += pt.vx * dt;
+      pt.sprite.position.y = Math.max(0.08, pt.sprite.position.y + pt.vy * dt);
+      pt.sprite.position.z += pt.vz * dt;
+      pt.sprite.material.opacity = clamp(pt.life / pt.maxLife, 0, 1);
+      if (pt.life <= 0) {
+        this.worldGroup.remove(pt.sprite);
+        pt.sprite.material.dispose();
+        this.particles.splice(i, 1);
+      }
+    }
+    for (let i = this.flashLights.length - 1; i >= 0; i--) {
+      const fl = this.flashLights[i];
+      fl.life -= dt;
+      fl.light.intensity = Math.max(0, fl.life * 10);
+      if (fl.life <= 0) {
+        this.worldGroup.remove(fl.light);
+        this.flashLights.splice(i, 1);
+      }
+    }
+
+    // 8. Music Zone Check
+    this.musicCheckTimer -= dt;
+    if (this.musicCheckTimer <= 0) {
+      this.musicCheckTimer = 1.2;
+      if (nearFoe) {
+        audio.playMusic("combat");
+      } else if (
+        this.level?.tavernCenter &&
+        Math.hypot(this.player.x - this.level.tavernCenter.x, this.player.z - this.level.tavernCenter.z) < 5.5
+      ) {
+        audio.playMusic("tavern");
+      } else if (
+        this.level?.townBounds &&
+        this.player.x >= this.level.townBounds.x0 &&
+        this.player.x <= this.level.townBounds.x1 &&
+        this.player.z >= this.level.townBounds.z0 &&
+        this.player.z <= this.level.townBounds.z1
+      ) {
+        audio.playMusic("town_day");
+      } else {
+        audio.playMusic("overworld");
+      }
+    }
+
+    this._updateCamera(t);
+    this._drawMinimap();
+    this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  _markQuestKindReady(kind) {
+    const st = getPlayerState(this.isKitPlay);
+    let changed = false;
+    for (const npc of this.npcs) {
+      if (npc.profile.favor.kind === kind && st.quests[npc.profile.id] === "active") {
+        st.quests[npc.profile.id] = "ready";
+        changed = true;
+        this.cb.onToast?.(`Favor ready! Return to ${npc.profile.name}.`);
+      }
+    }
+    if (changed) savePlayerState(st, this.isKitPlay);
+  }
+
+  _updateCamera(t) {
+    const eyeY = this.player.y + 1.38;
+    if (this.heroSprite) {
+      this.heroSprite.position.set(this.player.x, this.player.y + 0.82, this.player.z);
+    }
+    if (this.player.cameraMode === "first") {
+      this.camera.position.set(this.player.x, eyeY, this.player.z);
+      this.camera.rotation.order = "YXZ";
+      this.camera.rotation.y = this.player.yaw;
+      this.camera.rotation.x = this.player.pitch;
+    } else {
+      const dist = 4.2;
+      const cx = this.player.x + Math.sin(this.player.yaw) * dist;
+      const cz = this.player.z + Math.cos(this.player.yaw) * dist;
+      this.camera.position.set(cx, eyeY + 1.45, cz);
+      this.camera.lookAt(this.player.x, this.player.y + 1.1, this.player.z);
+    }
+  }
+
+  _drawMinimap() {
+    if (!this.minimapCanvas || !this.level) return;
+    const ctx = this.minimapCanvas.getContext("2d");
+    const w = this.minimapCanvas.width;
+    const h = this.minimapCanvas.height;
+    const size = this.level.size || GRID_SIZE;
+    const cell = w / size;
+    ctx.clearRect(0, 0, w, h);
+
+    for (let z = 0; z < size; z++) {
+      for (let x = 0; x < size; x++) {
+        const wall = this.level.walls[z]?.[x];
+        const g = this.level.ground[z]?.[x] || "grass";
+        const def = BLOCK_MAP[wall || g] || BLOCK_MAP.grass;
+        ctx.fillStyle = wall ? "#5c4230" : def.color;
+        ctx.fillRect(x * cell, z * cell, Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+    // NPC dots (gold)
+    ctx.fillStyle = "#ffe066";
+    for (const n of this.npcs) {
+      ctx.fillRect(n.x * cell - 2, n.z * cell - 2, 4, 4);
+    }
+    // Foe dots (crimson)
+    ctx.fillStyle = "#ff4d4d";
+    for (const f of this.foes) {
+      if (!f.alive) continue;
+      ctx.fillRect(f.x * cell - 2, f.z * cell - 2, 4, 4);
+    }
+    // Player arrow (bright white)
+    const px = this.player.x * cell;
+    const pz = this.player.z * cell;
+    ctx.save();
+    ctx.translate(px, pz);
+    ctx.rotate(-this.player.yaw);
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(0, -5);
+    ctx.lineTo(4, 4);
+    ctx.lineTo(-4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  getHudState() {
+    const pState = getPlayerState(this.isKitPlay);
+    return {
+      hp: safeInt(this.player.hp),
+      maxHp: this.player.maxHp,
+      mp: safeInt(this.player.mp),
+      maxMp: this.player.maxMp,
+      stamina: safeInt(this.player.stamina),
+      maxStamina: this.player.maxStamina,
+      stance: this.player.stance,
+      cameraMode: this.player.cameraMode,
+      coins: pState.coins,
+      xp: pState.xp,
+      level: pState.level,
+      spellswordUnlocked: pState.spellswordUnlocked,
+    };
+  }
+}
