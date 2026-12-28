@@ -7,6 +7,7 @@ import { getPlayerState, peekPlayerState, savePlayerState, getAllMoods, replaceM
 import { getHero, saveHero, sanitizeHero } from "./hero.js";
 import { storageGet, storageSet, safeInt, safeText, clamp } from "./utils.js";
 import { buildMainLaterEarthWorld } from "./worldData.js";
+import { ronanUIMethods } from "./ronanUI.js";
 
 export const SAVE_KEY="casa_remake_world_v1";
 const $=id=>document.getElementById(id);
@@ -49,6 +50,7 @@ export class AdventureUI {
     this._buildTitle();
     this._buildMenu();
     this._buildTalk();
+    this.buildRonanUI();
 
     window.addEventListener("pagehide",()=>this.save());
     document.addEventListener("visibilitychange",()=>{if(document.hidden)this.save();});
@@ -233,6 +235,7 @@ export class AdventureUI {
     }
     const n=e.nearestNpc;
     const canPick=Boolean(p.sneaking && n && !n.follow);
+    this.refreshDoorPrompt?.();
     this.pick.classList.toggle("hidden",!canPick);
     if(canPick)setText(this.pick,"Pickpocket "+n.profile.name);
   }
@@ -401,6 +404,7 @@ export class AdventureUI {
     }
     e.restoreFollowers(s.followers||[]);
     e.restoreFormation(s.formation);
+    if(s.interior) e.restoreInterior?.(s.interior, s.followers||[]);
     e.updateStealth();
     e._updateCamera(0);
     e._drawMinimap();
@@ -431,6 +435,7 @@ export class AdventureUI {
       followers:e.serializeFollowers(),
       formation:e.syncFormation(),
       defeated:[...e.openWorld.defeated],
+      interior:e.serializeInterior?.() || null,
       savedAt:Date.now(),
     };
     try {
@@ -683,4 +688,5 @@ export class AdventureUI {
     return true;
   }
 }
+Object.assign(AdventureUI.prototype, ronanUIMethods);
 void storageSet;

@@ -140,8 +140,7 @@ export const formationMethods = {
     const ox=n.x,oz=n.z;
     if(!this._isSolidAt(nx,nz)){n.x=nx;n.z=nz;}
     else {
-      if(!this._isSolidAt(nx,n.z))n.x=nx;
-      if(!this._isSolidAt(n.x,nz))n.z=nz;
+      const mv=this._slideMove(n.x,n.z,nx-n.x,nz-n.z);n.x=mv.x;n.z=mv.z;
       if(Math.hypot(n.x-ox,n.z-oz)<0.00001 && this._isSolidAt(target.x,target.z)===false) {
         this._moveActor(n,target.x,target.z,7,dt,0);
       }

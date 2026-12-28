@@ -120,8 +120,8 @@ export const adventureMethods = {
     const step=Math.min(d-stop,speed*dt);
     const nx=a.x+dx/d*step,nz=a.z+dz/d*step;
     const ox=a.x,oz=a.z;
-    if(!this._isSolidAt(nx,a.z))a.x=nx;
-    if(!this._isSolidAt(a.x,nz))a.z=nz;
+    const mv=this._slideMove(a.x,a.z,nx-a.x,nz-a.z);
+    a.x=mv.x;a.z=mv.z;
     if(Math.hypot(a.x-ox,a.z-oz)<0.00001) {
       // Try a sideways step around small obstacles.
       const side=a.avoid || 1;

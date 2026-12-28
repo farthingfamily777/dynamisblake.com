@@ -415,8 +415,7 @@ export const combatMethods = {
       else if(d>stop) {
         const step=Math.min(d,dt*(target?4.2:5.8));
         const nx=a.x+dx/d*step,nz=a.z+dz/d*step;
-        if(!this._isSolidAt(nx,a.z))a.x=nx;
-        if(!this._isSolidAt(a.x,nz))a.z=nz;
+        const mv=this._slideMove(a.x,a.z,nx-a.x,nz-a.z);a.x=mv.x;a.z=mv.z;
       }
       if(target && best<1.6 && a.cd<=0) {
         a.cd=0.9;

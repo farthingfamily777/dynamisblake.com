@@ -10,6 +10,8 @@ import { OpenWorld } from "./openworld.js";
 import { combatMethods, COMBAT_TEXTURES, defaultLoadout } from "./combat.js";
 import { adventureMethods } from "./adventure.js";
 import { formationMethods } from "./formation.js";
+import { collisionMethods, ACTOR_RADIUS } from "./collision.js";
+import { ronanMethods } from "./ronanEngine.js";
 
 const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
 const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
@@ -162,7 +164,9 @@ export class CasaEngine {
         e.preventDefault();
         this.jump();
       } else if (code === "KeyE" || code === "KeyF") {
-        if (this.nearestNpc && this.cb.onTalkNpc) {
+        if (this.nearDoor && (!this.nearestNpc || this._doorPreferred())) {
+          this.useDoor();
+        } else if (this.nearestNpc && this.cb.onTalkNpc) {
           this.cb.onTalkNpc(this.nearestNpc);
         }
       } else if (code === "KeyJ") {
@@ -252,6 +256,12 @@ export class CasaEngine {
     this.flashLights = [];
     this.solidCircles = [];
     this.heroSprite = null;
+    this.interior = null;
+    this.interiorGroup = null;
+    this.nearDoor = null;
+    this._doorKey = null;
+    this.contractTargets = [];
+    this.scene.background = new THREE.Color(0x82c8fa);
   }
 
   loadLevel(levelData, { isKitPlay = false } = {}) {
@@ -458,6 +468,7 @@ export class CasaEngine {
       this.scene.fog.far = 44;
     }
     this.initAdventure();
+    this.initRonan();
     this._updateCamera(0);
     this._drawMinimap();
     this.cb.onHudUpdate?.(this.getHudState());
@@ -678,6 +689,7 @@ export class CasaEngine {
   }
 
   _wallAt(x, z) {
+    if (this.interior) return this.interior.isWall(Math.floor(x), Math.floor(z));
     if (this.openWorld) {
       const w = this.openWorld.tile(x, z).wall;
       return Boolean(w && w !== "door");
@@ -689,6 +701,7 @@ export class CasaEngine {
   }
 
   _groundAt(x, z) {
+    if (this.interior) return this.interior.floor;
     if (this.openWorld) return this.openWorld.tile(x, z).ground;
     const gx = clamp(Math.floor(x), 0, GRID_SIZE - 1);
     const gz = clamp(Math.floor(z), 0, GRID_SIZE - 1);
@@ -696,30 +709,17 @@ export class CasaEngine {
   }
 
   _isSolidAt(x, z) {
-    if (this.openWorld) {
-      if (this._wallAt(x, z)) return true;
-      const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-        const ax = cx + dx, az = cz + dz;
-        let list;
-        if (ax === 0 && az === 0) list = this.villageSolids || [];
-        else list = this.openWorld.chunks.get(ax + "," + az)?.solids || [];
-        for (const c of list) {
-          if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
-        }
-      }
-      return false;
-    }
-    const size = this.level?.size || GRID_SIZE;
-    if (x < 0.7 || z < 0.7 || x > size - 0.7 || z > size - 0.7) return true;
-    const gx = Math.floor(x);
-    const gz = Math.floor(z);
-    const w = this.level.walls[gz] && this.level.walls[gz][gx];
-    if (w && w !== "door") return true;
-    for (const c of this.solidCircles) {
-      if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
-    }
-    return false;
+    return this._circleBlocked(x, z, ACTOR_RADIUS);
+  }
+
+  _doorPreferred() {
+    const d = this.nearDoor;
+    if (!d) return false;
+    const spot = d.exit ? this.interior?.exitSpot : d.building?.approach;
+    if (!spot || !this.nearestNpc) return true;
+    const dd = Math.hypot(this.player.x - spot.x, this.player.z - spot.z);
+    const dn = Math.hypot(this.player.x - this.nearestNpc.x, this.player.z - this.nearestNpc.z);
+    return dd <= dn + 0.6;
   }
 
   _tick(dt, t) {
@@ -750,10 +750,9 @@ export class CasaEngine {
 
     const beforeX = this.player.x;
     const beforeZ = this.player.z;
-    const nx = this.player.x + vx * dt;
-    if (!this._isSolidAt(nx, this.player.z)) this.player.x = nx;
-    const nz = this.player.z + vz * dt;
-    if (!this._isSolidAt(this.player.x, nz)) this.player.z = nz;
+    const moved = this._slideMove(this.player.x, this.player.z, vx * dt, vz * dt, ACTOR_RADIUS);
+    this.player.x = moved.x;
+    this.player.z = moved.z;
     this.player.walking = Math.hypot(this.player.x - beforeX, this.player.z - beforeZ) > 0.0001;
     this.player.walkTime = this.player.walking ? (this.player.walkTime || 0) + dt : 0;
 
@@ -852,8 +851,9 @@ export class CasaEngine {
         const step = foe.def.speed * dt * (foe.slow > 0 ? 0.4 : 1);
         const nxF = foe.x + (dx / dist) * step;
         const nzF = foe.z + (dz / dist) * step;
-        if (!this._isSolidAt(nxF, foe.z)) foe.x = nxF;
-        if (!this._isSolidAt(foe.x, nzF)) foe.z = nzF;
+        const fm = this._slideMove(foe.x, foe.z, nxF - foe.x, nzF - foe.z, ACTOR_RADIUS);
+        foe.x = fm.x;
+        foe.z = fm.z;
       } else if (dist <= 1.35) {
         foe.attackTimer -= dt;
         if (foe.attackTimer <= 0 && this.player.invulnTimer <= 0 && !(foe.stun > 0)) {
@@ -951,6 +951,7 @@ export class CasaEngine {
       }
     }
     this._updateAdventure?.(dt, t);
+    this.updateRonan?.();
     this._updateCamera(t);
     this._mapTimer = (this._mapTimer || 0) - dt;
     if (this._mapTimer <= 0) {
@@ -987,10 +988,22 @@ export class CasaEngine {
       this.camera.rotation.y = this.player.yaw;
       this.camera.rotation.x = this.player.pitch;
     } else {
-      const dist = 4.2;
-      const cx = this.player.x + Math.sin(this.player.yaw) * dist;
-      const cz = this.player.z + Math.cos(this.player.yaw) * dist;
-      this.camera.position.set(cx, eyeY + 1.45, cz);
+      let dist = 4.2;
+      let cx = this.player.x + Math.sin(this.player.yaw) * dist;
+      let cz = this.player.z + Math.cos(this.player.yaw) * dist;
+      if (this.interior) {
+        // Keep the third-person camera inside the room, in front of the walls.
+        const it = this.interior;
+        for (let d = 4.2; d >= 0.6; d -= 0.2) {
+          const tx = this.player.x + Math.sin(this.player.yaw) * d;
+          const tz = this.player.z + Math.cos(this.player.yaw) * d;
+          if (!it.blocked(tx, tz, 0.25) && tx > 1 && tz > 1 && tx < it.W - 1 && tz < it.D - 1) { dist = d; break; }
+          dist = 0.6;
+        }
+        cx = this.player.x + Math.sin(this.player.yaw) * dist;
+        cz = this.player.z + Math.cos(this.player.yaw) * dist;
+      }
+      this.camera.position.set(cx, eyeY + 1.45 * (this.interior ? Math.max(0.55, dist / 4.2) : 1), cz);
       this.camera.lookAt(this.player.x, this.player.y + 1.1, this.player.z);
     }
     this._selectHeroView();
@@ -998,6 +1011,10 @@ export class CasaEngine {
 
   _drawMinimap() {
     if (!this.minimapCanvas || !this.level) return;
+    if (this.interior) {
+      this.drawInteriorMinimap();
+      return;
+    }
     if (this.openWorld) {
       this._drawOpenMinimap();
       return;
@@ -1069,6 +1086,14 @@ export class CasaEngine {
       for(const l of c.data.landmarks) dot(l.x,l.z,l.type==="shrine"?"#ffffff":"#c58cff",2.5);
     }
     for(const n of this.npcs)dot(n.x,n.z,"#ffe066");
+    for(const b of this.allBuildings?.() || []) dot(b.door.x+0.5,b.door.z+0.5,"#ffb347",1.6);
+    for(const m of this.contractMarkers?.() || []) {
+      const px=(m.x-left)*cell, pz=(m.z-top)*cell;
+      const qx=Math.max(4,Math.min(w-4,px)), qz=Math.max(4,Math.min(h-4,pz));
+      ctx.fillStyle=m.ready?"#7dff7d":"#ff9d2e";
+      ctx.beginPath();ctx.moveTo(qx,qz-5);ctx.lineTo(qx+5,qz);ctx.lineTo(qx,qz+5);ctx.lineTo(qx-5,qz);ctx.closePath();ctx.fill();
+      ctx.strokeStyle="#181410";ctx.lineWidth=1;ctx.stroke();
+    }
     for(const f of this.foes)if(f.alive)dot(f.x,f.z,"#ff4d4d");
     if(this.ally)dot(this.ally.x,this.ally.z,"#70e0ff");
     ctx.save();
@@ -1106,4 +1131,4 @@ export class CasaEngine {
   }
 }
 
-Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods);
+Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods);

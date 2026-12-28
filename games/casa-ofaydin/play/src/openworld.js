@@ -4,6 +4,7 @@ import { mulberry32, safeInt } from "./utils.js";
 import { BLOCK_CATALOG, FOE_CATALOG, PROP_CATALOG } from "./worldData.js";
 import { getNpcMood, rollNpcProfile } from "./backstories.js";
 import { createCitizenSpriteCanvas } from "./faces.js";
+import { placeHubBuildings, placeTownBuildings, loreTopics } from "./ronan.js";
 
 export const CHUNK = 32;
 export const DEFAULT_SEED = 12345;
@@ -73,6 +74,11 @@ export function prepareVillage(level, seed) {
     const onRoad = (p.x >= 14 && p.x <= 18) || (p.z >= 14 && p.z <= 18);
     return !(nearEdge && onRoad);
   });
+  placeHubBuildings(level);
+  const lore = loreTopics(level.seed);
+  for (const n of level.npcs) {
+    n.customTopics = [...(n.customTopics || []), ...lore];
+  }
   return level;
 }
 
@@ -288,7 +294,13 @@ export function generateChunk(seed, cx, cz) {
       }
     }
   }
-  return { key, cx, cz, kind, ground, walls, props, npcs, foes, landmarks };
+  const chunk = { key, cx, cz, kind, ground, walls, props, npcs, foes, landmarks };
+  placeTownBuildings(seed, chunk);
+  if (chunk.npcs) {
+    const lore = loreTopics(hash(seed, cx, cz, 21));
+    for (const n of chunk.npcs) n.customTopics = [...(n.customTopics || []), ...lore];
+  }
+  return chunk;
 }
 
 class MeshBuilder {
