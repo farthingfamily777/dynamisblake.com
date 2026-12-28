@@ -19,8 +19,8 @@ const SHOP_GOODS = [
 
 function canvasTex(c) {
   const t = new THREE.CanvasTexture(c);
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.NearestFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

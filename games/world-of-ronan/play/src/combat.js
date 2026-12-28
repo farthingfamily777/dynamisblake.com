@@ -155,6 +155,7 @@ export const combatMethods = {
     const melee=item(this,"melee");
     this.player.attackCooldown=0.36;
     this.cb.onWeaponAnimate?.(stance);
+    this._beginHeroAction?.(stance);
     this.playerSneakAttack=Boolean(this.player.sneaking && this.updateStealth()==="Hidden");
 
     if(stance==="sword" || stance==="spellsword") {
@@ -450,6 +451,21 @@ export const combatMethods = {
     }
   },
 
+  _beginHeroAction(stance) {
+    const load=this.loadout || {};
+    let kind="melee", weapon=load.melee || "sword";
+    if(stance==="ranged") {
+      weapon=load.ranged || "bow";
+      kind=weapon==="bow"?"bow":weapon==="crossbow"?"xbow":"throw";
+    } else if(stance==="magic" || stance==="spellsword") {
+      kind="cast"; weapon=load.magic || "fire";
+    } else if(stance==="support" || stance==="heal") {
+      kind="cast"; weapon=load.support || "heal";
+    }
+    this.heroAction={kind, weapon, start:performance.now()/1000, dur: kind==="cast"?0.72:0.48};
+    this.fpAction=this.heroAction;
+  },
+
   castSupport() {
     if(this.player.attackCooldown>0)return false;
     audio.unlock();
@@ -465,6 +481,8 @@ export const combatMethods = {
     }
     p.mp-=s.cost;
     p.attackCooldown=0.35;
+    this._beginHeroAction("support");
+    this.cb.onWeaponAnimate?.("support");
     if(s.id==="heal") {
       p.hp=Math.min(p.maxHp,p.hp+35);
       audio.playSfx("fairy_refill_chime",0.9);

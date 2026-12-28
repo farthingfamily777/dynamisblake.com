@@ -19,7 +19,7 @@ const POCKET_ITEMS = [
 
 function makeCanvasTexture(canvas) {
   const t=new THREE.CanvasTexture(canvas);
-  t.magFilter=THREE.NearestFilter;t.minFilter=THREE.NearestFilter;
+  t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearFilter;
   t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }

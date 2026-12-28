@@ -3,6 +3,7 @@
 import { faceAtlases } from "./faces.js";
 import { storageGet } from "./utils.js";
 import { RACE_IDS, BUILD_IDS, worldHeight } from "./looks.js";
+import { paintCharacter, paintFace } from "./painted.js";
 
 export const HERO_KEY = "casa_remake_hero_v1";
 // Index 8 is reserved for the citizen pilgrim cap.
@@ -292,7 +293,41 @@ function outfitFor(cfg) {
  * 112x168 pixel character, ~7 heads tall. view = "front" | "back".
  * frame = 0 standing, 1 or 2 alternating walking steps.
  */
-export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null } = {}) {
+export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null } = {}) {
+  const cfg = { ...DEFAULT_HERO, ...(config || {}) };
+  return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element });
+}
+
+function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element }) {
+  const c = canvas || document.createElement("canvas");
+  c.width = CHAR_W;
+  c.height = CHAR_H;
+  const ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, CHAR_W, CHAR_H);
+  const L = layout(cfg);
+  const O = outfitFor(cfg);
+  const poseName = pose || (frame === 1 ? "walk1" : frame === 2 ? "walk3" : "idle");
+  const SS = 3;
+  const hi = document.createElement("canvas");
+  hi.width = CHAR_W * SS;
+  hi.height = CHAR_H * SS;
+  const h = hi.getContext("2d");
+  h.scale(SS, SS);
+  h.lineJoin = "round";
+  const drawFace = (fc, { headTop, hw }) => {
+    const eyeY = headTop + L.headH * 0.46;
+    const noseY = headTop + L.headH * 0.66;
+    const mouthY = headTop + L.headH * 0.84;
+    paintFace(fc, cfg, { headTop, chin: headTop + L.headH, hw, headH: L.headH, mood });
+  };
+  paintCharacter(h, cfg, L, O, { view, pose: poseName, time, mood, weapon, element, drawFace });
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(hi, 0, 0, CHAR_W, CHAR_H);
+  return c;
+}
+
+function renderCharacterPixel(config, { view = "front", frame = 0, mood = 0, canvas = null } = {}) {
   const cfg = { ...DEFAULT_HERO, ...(config || {}) };
   const c = canvas || document.createElement("canvas");
   c.width = CHAR_W;

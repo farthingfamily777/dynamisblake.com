@@ -501,8 +501,8 @@ export class OpenWorld {
       const mood = getNpcMood(profile.id, profile.baseMood, false);
       const look = citizenLook(profile.seed, { trade: profile.trade, house: d.settlement?.alignment?.house });
       const tex = new THREE.CanvasTexture(renderCharacter(look, { view: "front", mood: moodToIndex(mood) }));
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 }));
       sprite.position.set(raw.x, 0.86, raw.z);

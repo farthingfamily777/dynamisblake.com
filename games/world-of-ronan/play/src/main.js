@@ -1,3 +1,4 @@
+import { drawFirstPerson } from "./fpaint.js";
 // A World of Ronan (Later Earth) — Main Entrypoint
 import { audio } from "./audio.js";
 import { getPlayerState, resetKitPlayState, savePlayerState, getNpcMood, onStateChange } from "./backstories.js";
@@ -58,8 +59,27 @@ async function boot() {
       const fpLayer = $("fp-weapon-layer");
       const showFp = engine.running && hud.cameraMode === "first";
       fpLayer.classList.toggle("hidden", !showFp);
-      $("fp-sword").classList.toggle("hidden", hud.stance === "magic" || hud.stance === "support");
-      $("fp-staff").classList.toggle("hidden", hud.stance === "sword" || hud.stance === "ranged");
+      const fpCanvas = $("fp-canvas");
+      if (fpCanvas && showFp) {
+        const stance = hud.stance || "sword";
+        const load = hud.loadout || engine.loadout || {};
+        let id = load.melee || "sword";
+        if (stance === "ranged") id = load.ranged || "bow";
+        else if (stance === "magic" || stance === "spellsword") id = load.magic || "fire";
+        else if (stance === "support" || stance === "heal") id = load.support || "heal";
+        const act = engine.fpAction;
+        let attack = null;
+        if (act) {
+          const u = (performance.now() / 1000 - act.start) / act.dur;
+          if (u >= 0 && u < 1) attack = u;
+        }
+        const hero = engine.heroConfig || {};
+        drawFirstPerson(fpCanvas.getContext("2d"), {
+          stance, id, t: performance.now() / 1000, attack,
+          walking: Boolean(engine.player.walking),
+          skin: hero.skin, sleeve: hero.tunic,
+        });
+      }
     },
     onWeaponAnimate: () => {
       const fp = $("fp-weapon-layer");

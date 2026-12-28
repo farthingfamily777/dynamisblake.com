@@ -367,7 +367,7 @@ export const realmEngineMethods = {
       const kind = q.item || "relic";
       if (!this.realmTextures[kind]) {
         const tex = new THREE.CanvasTexture(itemCanvas(kind));
-        tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+        tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
         tex.colorSpace = THREE.SRGBColorSpace;
         this.realmTextures[kind] = tex;
       }
@@ -593,8 +593,8 @@ export const realmEngineMethods = {
           const img = this.textures[type] && this.textures[type].image;
           if (img) {
             const tex = new THREE.CanvasTexture(recolorMasonry(img, masonry[type] || masonry.stone, type));
-            tex.magFilter = THREE.NearestFilter;
-            tex.minFilter = THREE.NearestFilter;
+            tex.magFilter = THREE.LinearFilter;
+            tex.minFilter = THREE.LinearFilter;
             tex.generateMipmaps = false;
             tex.colorSpace = THREE.SRGBColorSpace;
             m.map = tex;

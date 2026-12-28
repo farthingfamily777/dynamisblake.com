@@ -135,8 +135,8 @@ export class CasaEngine {
 
   _loadPixelTex(url) {
     const tex = this.texLoader.load(url);
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -384,8 +384,8 @@ export class CasaEngine {
       const look = citizenLook(profile.seed, { trade: profile.trade });
       const canvas = renderCharacter(look, { view: "front", mood: moodToIndex(mood) });
       const tex = new THREE.CanvasTexture(canvas);
-      tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 });
       const sprite = new THREE.Sprite(mat);
@@ -510,8 +510,8 @@ export class CasaEngine {
       for (let frame = 0; frame < 3; frame++) {
         const canvas = renderCharacter(config, { view, frame });
         const tex = new THREE.CanvasTexture(canvas);
-        tex.magFilter = THREE.NearestFilter;
-        tex.minFilter = THREE.NearestFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.minFilter = THREE.LinearFilter;
         tex.generateMipmaps = false;
         tex.colorSpace = THREE.SRGBColorSpace;
         this.heroTextures[view].push(tex);
@@ -519,6 +519,26 @@ export class CasaEngine {
     }
     this._selectHeroView();
     if (this.heroSprite) this.heroSprite.material.needsUpdate = true;
+  }
+
+
+  _animateNpc(npc, t) {
+    const map = npc.sprite && npc.sprite.material && npc.sprite.material.map;
+    if (!map || !map.image || !npc.look) return;
+    const moved = npc._lastX !== undefined && Math.hypot(npc.x - npc._lastX, npc.z - npc._lastZ) > 0.002;
+    npc._lastX = npc.x; npc._lastZ = npc.z;
+    const phase = npc.phase || 0;
+    let pose = "idle";
+    if (moved) pose = ["walk1", "walk2", "walk3", "walk4"][Math.floor(t * 7 + phase) % 4];
+    const tq = pose === "idle" ? Math.round((t + phase) * 4) / 4 : 0;
+    const key = pose + "|" + tq;
+    if (map.userData.poseKey === key) return;
+    const mood = npc.moodIndex ?? 1;
+    renderCharacter(npc.look, { view: "front", mood, canvas: map.image, pose, time: tq });
+    map.userData.poseKey = key;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
   }
 
   _selectHeroView() {
@@ -540,6 +560,55 @@ export class CasaEngine {
     }
     this.heroView = view;
     this.heroFrame = frame;
+    this._paintHeroPose(view, frame, tex);
+  }
+
+  // Repaint the active hero texture with the current animation pose.
+  // The texture object stays the same, so view/frame checks keep matching.
+  _heroPose(frame) {
+    const p = this.player;
+    const now = performance.now() / 1000;
+    const act = this.heroAction;
+    if (act && now - act.start < act.dur) {
+      const u = (now - act.start) / act.dur;
+      const stage = u < 0.34 ? 0 : u < 0.68 ? 1 : 2;
+      if (act.kind === "melee") return { pose: ["melee1", "melee2", "melee3"][stage], weapon: act.weapon };
+      if (act.kind === "bow") return { pose: stage === 2 ? "bow2" : "bow1", weapon: "bow" };
+      if (act.kind === "xbow") return { pose: stage === 0 ? "xbow" : "xbow2", weapon: "crossbow" };
+      if (act.kind === "throw") return { pose: stage === 0 ? "throw1" : "throw2", weapon: act.weapon };
+      if (act.kind === "cast") return { pose: ["cast1", "cast2", "cast3"][stage], element: act.weapon, weapon: act.weapon };
+    }
+    if (!p.grounded) return { pose: "jump" };
+    if (this.landTimer > 0) return { pose: "land" };
+    if (p.sneaking) {
+      if (p.walking) return { pose: ["sneak1", "sneak", "sneak2", "sneak"][Math.floor((p.walkTime || 0) * 6) % 4] };
+      return { pose: "sneak" };
+    }
+    if (p.walking && p.grounded) {
+      const step = Math.floor((p.walkTime || 0) * 9) % 4;
+      return { pose: ["walk1", "walk2", "walk3", "walk4"][step] };
+    }
+    return { pose: "idle", time: now };
+  }
+
+  _paintHeroPose(view, frame, tex) {
+    if (!tex || !this.heroConfig) return;
+    const choice = this._heroPose(frame);
+    // Idle texture stays stable (saved-hero checks compare it); breathing is a sprite bob below.
+    const tq = 0;
+    const key = [view, choice.pose, tq, choice.weapon || "", choice.element || ""].join("|");
+    if (tex.userData.poseKey === key) return;
+    renderCharacter(this.heroConfig, {
+      view, frame, canvas: tex.image, pose: choice.pose, time: tq,
+      weapon: choice.weapon || null, element: choice.element || null,
+    });
+    tex.userData.poseKey = key;
+    tex.needsUpdate = true;
+    this.heroPose = choice.pose;
+    if (this.heroSprite && this.heroSize) {
+      const breath = choice.pose === "idle" ? Math.sin(performance.now() / 1000 * 2.2) : 0;
+      this.heroSprite.scale.y = this.heroSize.h * (1 + breath * 0.012);
+    }
   }
 
   _makeNameTag(name, mood) {
@@ -559,7 +628,7 @@ export class CasaEngine {
     ctx.fillText(name.slice(0, 18), 128, 29);
 
     const tex = new THREE.CanvasTexture(c);
-    tex.magFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.LinearFilter;
     tex.minFilter = THREE.LinearFilter;
     tex.colorSpace = THREE.SRGBColorSpace;
     const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
@@ -574,8 +643,8 @@ export class CasaEngine {
       ? renderCharacter(npc.look, { view: "front", mood: moodToIndex(newMood) })
       : createCitizenSpriteCanvas(npc.profile.seed, newMood);
     const newTex = new THREE.CanvasTexture(canvas);
-    newTex.magFilter = THREE.NearestFilter;
-    newTex.minFilter = THREE.NearestFilter;
+    newTex.magFilter = THREE.LinearFilter;
+    newTex.minFilter = THREE.LinearFilter;
     newTex.colorSpace = THREE.SRGBColorSpace;
     npc.sprite.material.map.dispose();
     npc.sprite.material.map = newTex;
@@ -800,6 +869,7 @@ export class CasaEngine {
         this.player.y = 0;
         this.player.vy = 0;
         this.player.grounded = true;
+        this.landTimer = 0.22;
         audio.playSfx("land", 0.5);
         this.spawnBurst(this.player.x, 0.15, this.player.z, "dust", 4, 0xfff0d0);
       }
@@ -809,6 +879,7 @@ export class CasaEngine {
     this.player.stamina = Math.min(this.player.maxStamina, this.player.stamina + 16 * dt);
     this.player.mp = Math.min(this.player.maxMp, this.player.mp + 7.5 * dt);
     this.player.attackCooldown = Math.max(0, this.player.attackCooldown - dt);
+    this.landTimer = Math.max(0, (this.landTimer || 0) - dt);
     this.player.invulnTimer = Math.max(0, this.player.invulnTimer - dt);
 
     // Check Pilgrim's Shrine healing & quest landmarks (pond/well/shrine)
@@ -839,6 +910,7 @@ export class CasaEngine {
     let closestScore = Infinity;
     for (const npc of this.npcs) {
       npc.sprite.position.y = npc.baseY + Math.sin(t * 2.2 + npc.phase) * 0.04;
+      this._animateNpc(npc, t);
       const d = Math.hypot(npc.x - this.player.x, npc.z - this.player.z);
       // Followers in a wide formation remain available to talk to.
       const score = npc.follow ? (d <= 10 ? Math.max(d, 2.9) : Infinity) : d;

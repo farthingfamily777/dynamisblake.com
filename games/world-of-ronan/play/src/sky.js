@@ -68,6 +68,34 @@ export function paintSky(biomeId = "crown") {
   g.closePath();
   g.fill();
   g.stroke();
+  // Painted pine / cypress treeline silhouette along the mountain horizon.
+  const treeBase = horizon + 4;
+  g.fillStyle = "#1c2830";
+  g.strokeStyle = "#12181c";
+  let tx = -8;
+  let ts = 4242;
+  const tr = () => { ts = (ts * 16807) % 2147483647; return ts / 2147483647; };
+  while (tx < W + 10) {
+    const h = 16 + tr() * 22;
+    const w = 5 + tr() * 6;
+    g.beginPath();
+    g.moveTo(tx, treeBase);
+    g.lineTo(tx + w * 0.5, treeBase - h);
+    g.lineTo(tx + w, treeBase);
+    g.closePath();
+    g.fill();
+    // stacked tiers
+    g.beginPath();
+    g.moveTo(tx + w * 0.15, treeBase - h * 0.42);
+    g.lineTo(tx + w * 0.5, treeBase - h * 0.78);
+    g.lineTo(tx + w * 0.85, treeBase - h * 0.42);
+    g.closePath();
+    g.fill();
+    tx += w * (0.55 + tr() * 0.45);
+  }
+  g.fillStyle = "#24343c";
+  g.fillRect(0, treeBase - 2, W, 5);
+
   // flat shadow facet on mountains
   // distant haze band just above the ridge line, flat
   g.fillStyle = hor;
