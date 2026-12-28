@@ -1938,3 +1938,16 @@ input, textarea, select { font-family: "Ronan Body", Georgia, serif; }
 @media (min-width: 1000px) {
   .customizer-panel > .weapon-colors { grid-column: 2; grid-row: 2; }
 }
+
+/* Spells and Spellsword span the viewport so both hands enter from the lower edges. */
+#fp-weapon-layer.fp-full {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+#fp-weapon-layer.fp-full #fp-canvas {
+  width: 100%;
+  height: 100%;
+}

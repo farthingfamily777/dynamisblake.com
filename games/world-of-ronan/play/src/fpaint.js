@@ -1,3 +1,4 @@
+import { drawDorsalHand } from "./spellHands.js";
 // A World of Ronan — Illustrated 90s cel-shaded first-person arms, hand signs, and weapons.
 // Matte Daggerfall Unity + 90s comic ink style: crisp dark outlines, flat two-tone cel shading,
 // readable fingers & knuckles, leather gauntlets, static spell hand signs, and 4-directional melee.
@@ -1274,7 +1275,169 @@ function getMeleePose(dir, stage, dirSign) {
  * Draw the illustrated first-person foreground.
  * opts: { stance, id, magicId, t, attack (0..1 or null), walking, skin, sleeve, colors, dir, dirSign }
  */
+// ---- Two-handed first-person casting, seen from behind ----
+function forwardBolt(ctx, a, b, width, seed, alpha = 1) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const n = Math.max(3, Math.min(9, Math.round(len / 30)));
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const f = i / n;
+    const off = i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * Math.min(13, len * 0.09) * (0.65 + 0.35 * Math.sin(seed + i * 2.3) ** 2);
+    pts.push([a[0] + dx * f + nx * off, a[1] + dy * f + ny * off]);
+  }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  for (const [col, lw] of [[INK, width + 4], ["#e8cf65", width], ["#fffdf0", Math.max(1.3, width * 0.4)]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw;
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    ctx.stroke();
+  }
+  ctx.restore();
+  return pts;
+}
+
+function drawForwardSpell(ctx, id, stage, t, hands, target) {
+  const active = stage >= 0;
+  const u = stage < 0 ? 0 : stage === 0 ? 0.12 : stage === 1 ? 0.55 : 0.9;
+  const lerp = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  const origins = hands.map(h => h.center);
+  const mid = origins.length > 1 ? lerp(origins[0], origins[1], 0.5) : origins[0];
+  const start = [mid[0], mid[1] - 12];
+  const pos = lerp(start, target, active ? 0.35 + u * 0.55 : 0.15);
+  const sc = active ? (stage === 0 ? 0.68 : stage === 1 ? 0.59 : 0.4) : 0.42;
+  const seed = Math.floor(t * 14);
+
+  ctx.save();
+  if (stage === 2) ctx.globalAlpha *= 0.78;
+
+  if (id === "lightning") {
+    for (const h of hands) {
+      forwardBolt(ctx, h.index, h.pinky, active ? 3.2 : 2.2, seed);
+      if (active) {
+        const end = lerp(h.index, target, 0.72 + u * 0.28);
+        const pts = forwardBolt(ctx, h.index, end, stage === 1 ? 3.2 : 2.5, seed + 3);
+        const f = pts[Math.floor(pts.length * 0.45)];
+        forwardBolt(ctx, f, [f[0] + (h.side || 1) * 28, f[1] - 32], 2.2, seed + 7);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (active) {
+    // Short tapering streaks travel from each hand toward the shared forward point.
+    const col = {
+      fire:"#d98232", poison:"#5fae48", ice:"#a9d5e3", heal:"#e0c36e", shield:"#7199ca",
+      tornado:"#91b9ae", hymn:"#d8b451", charm:"#c77d91", ward:"#6b91c5", dirge:"#8c75ad",
+      summon:"#d8d0b5", bonearcher:"#c9a24a", wraith:"#86bdc9", boneknight:"#b4bcc4"
+    }[id] || "#d8c28a";
+    for (const h of hands) {
+      for (let j = 0; j < 2; j++) {
+        const from = h.tips[j % Math.max(1, h.tips.length)] || h.center;
+        const f0 = 0.18 + ((t * 1.8 + j * 0.37) % 0.45);
+        const a = lerp(from, pos, f0), b = lerp(from, pos, Math.min(0.92, f0 + 0.16));
+        boltLine(ctx, [a, b], col, 3);
+      }
+    }
+  }
+
+  ctx.translate(pos[0], pos[1]);
+  ctx.scale(sc, sc);
+  const local = {
+    center:[0, 0], ringCenter:[0, 0], indexTip:[-30, -20], pinkyTip:[30, -20],
+    thumbTip:[-40, 10], tips:[[0, 0]],
+  };
+  if (id === "poison") {
+    drawSpellFx(ctx, id, stage, t, { ...local, ringCenter:[0, active ? (stage === 0 ? 36 : stage === 1 ? 74 : 118) : 18] });
+  } else {
+    drawSpellFx(ctx, id, stage, t, local);
+  }
+  ctx.restore();
+}
+
+function renderDorsalHand(ctx, id, skin, sleeve, x, y, scale, side, bottomY, push = 0) {
+  const angle = -side * 0.40;
+  const px = x - side * push * 10;
+  const py = y - push * 12;
+  const s = scale * (1 - push * 0.06);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(angle);
+  ctx.scale(s * side, s);
+  const length = Math.max(320, (bottomY - py + 220) / (s * Math.cos(angle)));
+  const a = drawDorsalHand(ctx, getSpellSign(id), skin, sleeve, length);
+  ctx.restore();
+  const tf = ([lx, ly]) => {
+    const X = lx * s * side, Y = ly * s;
+    return [px + X * Math.cos(angle) - Y * Math.sin(angle), py + X * Math.sin(angle) + Y * Math.cos(angle)];
+  };
+  return {
+    side, tips:a.tips.map(tf), index:tf(a.index), pinky:tf(a.pinky),
+    thumb:tf(a.thumb), center:tf(a.ring || a.center),
+  };
+}
+
+function prepareFirstPersonCanvas(ctx, stance) {
+  const c = ctx.canvas;
+  if (c.id !== "fp-canvas") return false;
+  const full = stance === "magic" || stance === "support" || stance === "heal" || stance === "spellsword";
+  const layer = c.parentElement;
+  if (layer) layer.classList.toggle("fp-full", full);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const w = full ? Math.round(window.innerWidth * dpr) : 512;
+  const h = full ? Math.round(window.innerHeight * dpr) : 512;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  return full;
+}
+
+function drawCastingHands(ctx, id, skin, sleeve, stage, t, full, leftOnly = false) {
+  const c = ctx.canvas;
+  const W = full ? window.innerWidth : c.width;
+  const H = full ? window.innerHeight : c.height;
+  const push = stage === 1 ? 1 : stage === 0 ? 0.25 : stage === 2 ? 0.45 : 0;
+  ctx.save();
+  if (full) ctx.scale(c.width / W, c.height / H);
+  let scale, y, lx, rx;
+  if (full) {
+    const mobile = W <= 600;
+    scale = mobile ? Math.min(W / 412, 1.2) * 0.67 : Math.min(0.92, H / 800 * 0.88);
+    y = mobile ? H - 225 : H - 155 * Math.min(1.15, Math.max(0.8, H / 800));
+    lx = mobile ? W * 0.25 : Math.max(W * 0.23, 190);
+    rx = W - lx;
+  } else {
+    scale = 0.72;
+    y = 365;
+    lx = 143;
+    rx = 369;
+  }
+  const hands = [];
+  hands.push(renderDorsalHand(ctx, id, skin, sleeve, lx, y, scale, -1, H, push));
+  if (!leftOnly) hands.push(renderDorsalHand(ctx, id, skin, sleeve, rx, y, scale, 1, H, push));
+
+  // Draw the shared effect in a normalized coordinate system so its size follows the hands.
+  const target = leftOnly
+    ? [lx + (W * 0.5 - lx) * 0.65, y - 300 * scale]
+    : [W * 0.5, y - 310 * scale];
+  const k = Math.max(0.5, scale / 0.85);
+  const norm = h => ({
+    side:h.side,
+    tips:h.tips.map(p => [p[0] / k, p[1] / k]),
+    index:h.index.map(v => v / k), pinky:h.pinky.map(v => v / k),
+    thumb:h.thumb.map(v => v / k), center:h.center.map(v => v / k),
+  });
+  ctx.save();
+  ctx.scale(k, k);
+  drawForwardSpell(ctx, id, stage, t, hands.map(norm), [target[0] / k, target[1] / k]);
+  ctx.restore();
+  ctx.restore();
+}
+
 export function drawFirstPerson(ctx, opts) {
+  const full = prepareFirstPersonCanvas(ctx, opts.stance || "sword");
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.clearRect(0, 0, W, H);
   const t = opts.t || 0;
@@ -1300,8 +1463,8 @@ export function drawFirstPerson(ctx, opts) {
 
   // ---- STATIC SPELL HAND SIGNS ----
   if (isSpell) {
-    drawStaticSpellHand(ctx, id, skin, sleeve, stage, t, 286, 376, 1.0, 1);
     ctx.restore();
+    drawCastingHands(ctx, id, skin, sleeve, stage, t, full, false);
     return;
   }
 
@@ -1400,7 +1563,17 @@ export function drawFirstPerson(ctx, opts) {
   // ---- SPELLSWORD: Left hand flashes elemental spell sign + Right hand swings sword ----
   if (stance === "spellsword") {
     const magicId = opts.magicId || "fire";
-    drawStaticSpellHand(ctx, magicId, skin, sleeve, stage, t, 134, 404, 0.78, -1);
+    drawCastingHands(ctx, magicId, skin, sleeve, stage, t, full, true);
+    if (full) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const mobile = vw <= 600;
+      const size = mobile ? 250 : 460;
+      const right = mobile ? 0 : vw * 0.08;
+      const bottom = mobile ? 96 : 8;
+      ctx.scale(W / vw, H / vh);
+      ctx.translate(vw - right - size, vh - bottom - size);
+      ctx.scale(size / 512, size / 512);
+    }
   }
 
   // ---- MELEE (Sword, Axe, Mace, Halberd, Dagger, Spellsword, Staff preview) ----

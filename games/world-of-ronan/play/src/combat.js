@@ -1,3 +1,4 @@
+import { comicTexture, makeLightning, updateWorldFx } from "./comicFx.js";
 // A World of Ronan — Weapons, ranged attacks, elemental magic, and support spells
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
@@ -69,15 +70,25 @@ export const combatMethods = {
   },
 
   _effectSprite(tex, x, y, z, color, scale, life, extra = {}) {
+    let map = this.spriteTextures[tex] || this.spriteTextures.spark;
+    let size = scale;
+    if (tex.startsWith("comic_")) {
+      map = comicTexture(tex.slice(6));
+    } else if (tex === "fx_pixel") {
+      map = comicTexture(Math.random() < 0.5 ? "spark" : "chip");
+      size = Math.min(0.16, scale * 0.48);
+    } else if (tex === "fx_orb") {
+      map = comicTexture("puff");
+      size = Math.min(0.22, scale * 0.48);
+    }
     const mat = new THREE.SpriteMaterial({
-      map:this.spriteTextures[tex] || this.spriteTextures.spark,
-      color, transparent:true, opacity:1, depthWrite:false,
+      map, color, transparent:true, opacity:1, depthWrite:false, alphaTest:0.03,
     });
     const s = new THREE.Sprite(mat);
     s.position.set(x,y,z);
-    s.scale.set(scale,scale,1);
+    s.scale.set(size,size,1);
     this.worldGroup.add(s);
-    const f = { obj:s, life, max:life, vx:0, vy:0, vz:0, ...extra };
+    const f = { obj:s, life, max:life, vx:0, vy:0, vz:0, fxBase:size, baseOpacity:1, ...extra };
     (this.effects ||= []).push(f);
     return f;
   },
@@ -94,8 +105,8 @@ export const combatMethods = {
     for (let i=0;i<count;i++) {
       const a=Math.random()*Math.PI*2;
       const sp=1+Math.random()*2.8;
-      this._effectSprite("fx_pixel",x,y,z,color,scale*(0.6+Math.random()*0.7),0.35+Math.random()*0.4,
-        {vx:Math.cos(a)*sp,vy:1+Math.random()*2.5,vz:Math.sin(a)*sp,gravity:5});
+      this._effectSprite("fx_pixel",x,y,z,color,scale*(0.6+Math.random()*0.7),0.28+Math.random()*0.3,
+        {vx:Math.cos(a)*sp,vy:1+Math.random()*2.5,vz:Math.sin(a)*sp,gravity:5,shrink:true});
     }
     this._flash(x,y,z,color);
   },
@@ -224,16 +235,25 @@ export const combatMethods = {
     if(target) end=new THREE.Vector3(target.x,target.sprite.position.y,target.z);
     else end=new THREE.Vector3(this.player.x+fx*15,this.player.y+1.15+Math.sin(this.player.pitch)*15,this.player.z+fz*15);
     const dir=end.clone().sub(start).normalize();
-    const mat=new THREE.SpriteMaterial({map:this.spriteTextures[tex],color:opts.color ?? 0xffffff,transparent:true,alphaTest:0.05});
+    const spellTex={fire:"fire",ice:"iceCluster",poison:"poison"}[opts.kind];
+    const mat=new THREE.SpriteMaterial({
+      map:spellTex?comicTexture(spellTex):this.spriteTextures[tex],
+      color:spellTex?0xffffff:(opts.color ?? 0xffffff),transparent:true,alphaTest:0.05,
+    });
     const sprite=new THREE.Sprite(mat);
-    const sc=opts.scale || (opts.weapon==="throwaxe"?0.65:0.7);
+    const sc=spellTex?{fire:0.48,ice:0.46,poison:0.46}[opts.kind]:Math.min(0.5,opts.scale || 0.5);
+    if(spellTex) {
+      // Start the visible spell a little farther into the world, unless a wall is close.
+      const ahead=start.clone().addScaledVector(dir,0.65);
+      if(!this._wallAt(ahead.x,ahead.z) && ahead.distanceTo(start)<start.distanceTo(end)) start.copy(ahead);
+    }
     sprite.scale.set(sc,sc,1);
     sprite.position.copy(start);
     this.worldGroup.add(sprite);
     this.projectiles.push({
       sneak:Boolean(this.playerSneakAttack),
       sprite,vx:dir.x*speed,vy:dir.y*speed,vz:dir.z*speed,
-      life:1.5,dmg,target,...opts,
+      life:1.5,dmg,target,...opts,fxBase:sc,trailClock:0,
     });
   },
 
@@ -258,29 +278,44 @@ export const combatMethods = {
       const p=start.clone().lerp(end,t/dist);
       if(this._wallAt(p.x,p.z)){end=p;blocked=true;break;}
     }
-    const pts=[start.clone()];
-    const n=Math.max(4,Math.ceil(dist*1.5));
+    // Start the visual bolt farther forward, between the caster's raised hands.
+    const visualStart=start.clone();
+    const full=start.distanceTo(end);
+    if(full>1.8) visualStart.lerp(end,Math.min(1.15,full*0.3)/full);
+    const visualLen=visualStart.distanceTo(end);
+    const side=new THREE.Vector3(Math.cos(this.player.yaw),0,-Math.sin(this.player.yaw));
+    const pts=[visualStart.clone()];
+    const n=Math.max(4,Math.min(18,Math.ceil(visualLen*1.1)));
     for(let i=1;i<n;i++) {
-      const p=start.clone().lerp(end,i/n);
-      p.x+=(Math.random()-0.5)*0.45;
-      p.y+=(Math.random()-0.5)*0.55;
-      p.z+=(Math.random()-0.5)*0.45;
+      const p=visualStart.clone().lerp(end,i/n);
+      const sign=i%2?1:-1;
+      const amp=Math.min(0.24,visualLen*0.035)*(0.55+Math.random()*0.45);
+      p.addScaledVector(side,sign*amp);
+      p.y+=(Math.random()-0.5)*amp*1.4;
       pts.push(p);
     }
     pts.push(end.clone());
-    const group=new THREE.Group();
-    for(let i=0;i<pts.length-1;i++) {
-      const a=pts[i],b=pts[i+1];
-      const len=a.distanceTo(b);
-      const geo=new THREE.BoxGeometry(0.09,0.09,Math.max(0.01,len));
-      const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:i%2?0xfff6b0:0x9de8ff,transparent:true,opacity:0.95}));
-      mesh.userData.ownGeometry=true;
-      mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.lookAt(b);
-      group.add(mesh);
+    const paths=[pts];
+    if(visualLen>1.2) {
+      for(const [j,at] of [0.35,0.66].entries()) {
+        const idx=Math.max(1,Math.min(n-1,Math.floor(n*at)));
+        const root=pts[idx];
+        const direction=j===0?-1:1;
+        const branch=[root.clone()];
+        const reach=Math.min(1.15,visualLen*0.18);
+        const forward=end.clone().sub(visualStart).normalize();
+        for(let k=1;k<=3;k++) {
+          const q=root.clone().addScaledVector(forward,reach*k/3)
+            .addScaledVector(side,direction*reach*(k/3)*0.75+(k===2?-direction*0.08:0));
+          q.y+=reach*(k/3)*(j===0?0.45:-0.3);
+          branch.push(q);
+        }
+        if(!this._wallAt(branch[3].x,branch[3].z)) paths.push(branch);
+      }
     }
+    const group=makeLightning(paths);
     this.worldGroup.add(group);
-    this.effects.push({obj:group,life:0.3,max:0.3,vx:0,vy:0,vz:0,flicker:true});
+    (this.effects ||= []).push({obj:group,life:0.18,max:0.18,vx:0,vy:0,vz:0,lightning:true});
     this.lastShot={kind:"lightning",target:target?.id || null};
     this._burst(end.x,end.y,end.z,0xffe65c,14,0.2);
     if(target && !blocked) this._damageFoe(target,m.dmg,{sneak:this.playerSneakAttack});
@@ -301,17 +336,17 @@ export const combatMethods = {
   _impact(p) {
     const {x,y,z}=p.sprite.position;
     if(p.kind==="fire") {
-      this._burst(x,y,z,0xff6a20,22,0.42);
-      this._burst(x,y,z,0xffd04a,10,0.28);
+      this._burst(x,y,z,0xff6a20,14,0.3);
+      this._burst(x,y,z,0xffd04a,8,0.24);
     } else if(p.kind==="ice") {
       this._burst(x,y,z,0x9cecff,18,0.28);
     } else if(p.kind==="poison") {
       this._burst(x,y,z,0x83dc45,12,0.3);
       const cloud={x,z,life:4,tick:0};
       this.clouds.push(cloud);
-      for(let i=0;i<12;i++) {
-        this._effectSprite("fx_orb",x+(Math.random()-0.5)*2.4,0.4+Math.random()*1.1,z+(Math.random()-0.5)*2.4,
-          0x79c943,0.8+Math.random()*0.6,4,{cloud:true});
+      for(let i=0;i<6;i++) {
+        this._effectSprite("comic_poison",x+(Math.random()-0.5)*2.4,0.4+Math.random()*1.1,z+(Math.random()-0.5)*2.4,
+          0xffffff,0.34+Math.random()*0.14,4,{cloud:true,fxMaxScreen:0.06});
       }
     } else {
       this._burst(x,y,z,0xffefc2,6,0.16);
@@ -355,6 +390,21 @@ export const combatMethods = {
         }
       }
       if(p.spin) p.sprite.material.rotation+=dt*18;
+      if(!hit && (p.kind==="fire" || p.kind==="ice" || p.kind==="poison")) {
+        p.trailClock=(p.trailClock || 0)+dt;
+        if(p.trailClock>=0.045) {
+          p.trailClock=0;
+          const v=new THREE.Vector3(p.vx,p.vy||0,p.vz).normalize();
+          const pos=p.sprite.position.clone().addScaledVector(v,-0.25);
+          const kind=p.kind==="fire"?"comic_flame":p.kind==="ice"?"comic_ice":
+            (Math.random()<0.5?"comic_drop":"comic_poison");
+          const trail=this._effectSprite(kind,
+            pos.x+(Math.random()-0.5)*0.12,pos.y+(Math.random()-0.5)*0.12,pos.z+(Math.random()-0.5)*0.12,
+            0xffffff,p.kind==="fire"?0.19:0.15,0.16+Math.random()*0.08,
+            {vx:-v.x*0.4,vy:p.kind==="poison"?-0.15:0.25,vz:-v.z*0.4,shrink:true,trail:true});
+          trail.obj.material.rotation=(Math.random()-0.5)*0.8;
+        }
+      }
       if(hit) {
         this._impact(p);
         this.worldGroup.remove(p.sprite);
@@ -370,7 +420,7 @@ export const combatMethods = {
         f.poisonTick=(f.poisonTick||0)+dt;
         if(f.poisonTick>=1) {
           f.poisonTick-=1;
-          this._effectSprite("fx_orb",f.x,f.baseY+0.3,f.z,0x83dc45,0.45,0.5,{vy:0.8});
+          this._effectSprite("comic_poison",f.x,f.baseY+0.3,f.z,0xffffff,0.24,0.5,{vy:0.8});
           this._damageFoe(f,5,{companion:true});
         }
       }
@@ -456,7 +506,8 @@ export const combatMethods = {
         const r=f.radius*(0.45+0.55*(1-f.life/f.max));
         f.obj.position.set(this.player.x+Math.cos(a)*r,this.player.y+f.height,this.player.z+Math.sin(a)*r);
       }
-      if(f.obj.material) f.obj.material.opacity=f.cloud?Math.min(0.55,f.life/4):Math.max(0,Math.min(1,f.life/f.max*1.5));
+      f.baseOpacity=f.cloud?Math.min(0.88,Math.max(0,f.life)/1.2):Math.max(0,Math.min(1,f.life/f.max*1.5));
+      if(f.obj.material) f.obj.material.opacity=f.baseOpacity;
       if(f.flicker)f.obj.visible=Math.floor(f.life*40)%3!==0;
       if(f.life<=0){this._removeEffect(f);this.effects.splice(i,1);}
     }
@@ -677,7 +728,7 @@ export const combatMethods = {
     const notes=[0xd8b04a,0xc2557a,0x4a78b8,0x8a6fb0];
     for(let i=0;i<14;i++) {
       const an=i/14*Math.PI*2;
-      this._effectSprite("fx_orb",p.x+Math.cos(an)*1.2,p.y+0.6+(i%4)*0.35,p.z+Math.sin(an)*1.2,notes[i%4],0.3,1.1,{vy:0.9});
+      this._effectSprite("comic_note",p.x+Math.cos(an)*1.2,p.y+0.6+(i%4)*0.35,p.z+Math.sin(an)*1.2,notes[i%4],0.16,1.1,{vy:0.9});
     }
     if(id==="hymn") {
       this.hymnTime=30;

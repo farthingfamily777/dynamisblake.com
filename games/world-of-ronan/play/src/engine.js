@@ -1,3 +1,4 @@
+import { comicTexture, updateWorldFx } from "./comicFx.js";
 // A World of Ronan (Later Earth) — 2.5D Pixel-Art Three.js Engine
 import * as THREE from "../vendor/three.module.min.js";
 import { defaultHudSlots } from "./loadout.js";
@@ -685,6 +686,7 @@ export class CasaEngine {
         this.skyDome.position.copy(this.camera.position);
         this.skyDome.visible = !this.interior;
       }
+      updateWorldFx(this);
       this.renderer.render(this.scene, this.camera);
       this._raf = requestAnimationFrame(loop);
     };
@@ -767,11 +769,11 @@ export class CasaEngine {
   }
 
   spawnBurst(x, y, z, kind = "spark", count = 8, lightHex = 0xffe070) {
-    const tex = this.spriteTextures[kind] || this.spriteTextures.spark;
+    const tex = comicTexture(kind === "dust" ? "puff" : kind === "hit" ? "chip" : "spark");
     for (let i = 0; i < count; i++) {
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 1 });
+      const mat = new THREE.SpriteMaterial({ map: tex, color: kind === "dust" ? 0xb9aa8d : lightHex, transparent: true, opacity: 1, depthWrite: false });
       const spr = new THREE.Sprite(mat);
-      const sc = kind === "hit" ? 0.55 : 0.38;
+      const sc = kind === "hit" ? 0.14 : kind === "dust" ? 0.12 : 0.11;
       spr.scale.set(sc, sc, 1);
       spr.position.set(x, y, z);
       this.worldGroup.add(spr);
@@ -782,6 +784,7 @@ export class CasaEngine {
         vx: Math.cos(ang) * spd,
         vy: 1.5 + Math.random() * 2.5,
         vz: Math.sin(ang) * spd,
+        fxBase: sc,
         life: 0.42 + Math.random() * 0.25,
         maxLife: 0.65,
       });
