@@ -4,6 +4,7 @@ import { getPlayerState, resetKitPlayState, savePlayerState } from "./backstorie
 import { DialogueSystem } from "./dialogue.js";
 import { CasaEngine } from "./engine.js";
 import { loadFaceAtlases } from "./faces.js";
+import { HeroCustomizer } from "./customizer.js";
 import { ConstructionKit } from "./kit.js";
 import { storageGet, storageSet } from "./utils.js";
 import { buildMainLaterEarthWorld } from "./worldData.js";
@@ -232,6 +233,30 @@ async function boot() {
     $("menu-overlay").classList.remove("hidden");
   }
 
+  let customizerReturn = null;
+  const customizer = new HeroCustomizer({
+    onSave: () => {
+      engine.refreshHeroSprite();
+      engine.renderer.render(engine.scene, engine.camera);
+    },
+    onClose: () => {
+      if (customizerReturn) $(customizerReturn).classList.remove("hidden");
+      customizerReturn = null;
+    },
+  });
+  function openCustomizer(from) {
+    audio.unlock();
+    audio.playSfx("ui_click");
+    customizerReturn = from;
+    $(from).classList.add("hidden");
+    if (engine.running) engine.setPaused(true);
+    engine.keys.clear();
+    engine.setJoystick(0, 0);
+    customizer.open();
+  }
+  $("btn-title-customize").addEventListener("click", () => openCustomizer("title-screen"));
+  $("btn-menu-customize").addEventListener("click", () => openCustomizer("menu-overlay"));
+
   // Title & HUD button wiring
   $("btn-play-main").addEventListener("click", openMainWorld);
   $("btn-open-kit").addEventListener("click", () => {
@@ -307,7 +332,7 @@ async function boot() {
 
   // B key returns to editor seamlessly during Kit Play
   window.addEventListener("keydown", (e) => {
-    if (inKitPlay && e.code === "KeyB" && dialogue.mode === "closed") {
+    if (inKitPlay && e.code === "KeyB" && dialogue.mode === "closed" && !customizer.isOpen) {
       returnToEditor();
     }
   });
@@ -365,6 +390,7 @@ async function boot() {
   // Expose clean hooks for automated verification
   window.__CASA__ = {
     engine,
+    customizer,
     dialogue,
     kit,
     audio,

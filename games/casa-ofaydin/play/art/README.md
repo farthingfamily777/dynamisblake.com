@@ -17,7 +17,8 @@ Every texture, 2D sprite, and modular character face in Casa O'Faydin loads dire
 - `door.png` — Oak & iron medieval door
 
 ## 2. `art/sprites/` (2D pixel-art billboard sprites with transparent background)
-- `hero.png` (32x48) — Third-person pixel hero
+- The playable hero is built at runtime from the saved **Customize Hero** choices. Front and back views use the same hair, skin, and tunic colors. The front view and all citizen faces use the sheets in `art/faces/`, so repainting those sheets also changes the customized hero.
+- `hero.png` (32x48) — Earlier standalone hero picture, retained as a reference. The customized hero does not use this file.
 - `sword_fp.png` (48x48) — First-person broadsword
 - `staff_fp.png` (48x48) — First-person pilgrim magic staff
 - `foe_slime.png` (32x32), `foe_goblin.png` (32x36), `foe_beetle.png` (32x32), `foe_skeleton.png` (32x44) — Eye-level foes

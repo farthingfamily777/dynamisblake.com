@@ -2,6 +2,7 @@
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { createCitizenSpriteCanvas } from "./faces.js";
+import { getHero, renderCharacter } from "./hero.js";
 import { getNpcMood, getPlayerState, rollNpcProfile, savePlayerState } from "./backstories.js";
 import { BLOCK_CATALOG, FOE_CATALOG, GRID_SIZE, PROP_CATALOG } from "./worldData.js";
 import { clamp, safeInt } from "./utils.js";
@@ -30,7 +31,6 @@ const FX_PATHS = {
   magic: "art/sprites/fx_magic.png",
   hit: "art/sprites/fx_hit.png",
   dust: "art/sprites/fx_dust.png",
-  hero: "art/sprites/hero.png",
 };
 
 export class CasaEngine {
@@ -215,6 +215,7 @@ export class CasaEngine {
   }
 
   clearWorld() {
+    this._disposeHeroTextures();
     while (this.worldGroup.children.length > 0) {
       const child = this.worldGroup.children[0];
       this.worldGroup.remove(child);
@@ -402,16 +403,17 @@ export class CasaEngine {
       });
     }
 
-    // 6. Hero 3rd-person 2D pixel billboard sprite
-    const heroMat = new THREE.SpriteMaterial({
-      map: this.spriteTextures.hero,
+    // 6. Customized hero 3rd-person 2D pixel billboard sprite
+    this.heroSprite = new THREE.Sprite(new THREE.SpriteMaterial({
       transparent: true,
       alphaTest: 0.1,
-    });
-    this.heroSprite = new THREE.Sprite(heroMat);
+    }));
     this.heroSprite.scale.set(1.1, 1.65, 1);
     this.heroSprite.visible = this.player.cameraMode === "third";
     this.worldGroup.add(this.heroSprite);
+    this.player.walking = false;
+    this.player.walkTime = 0;
+    this.refreshHeroSprite();
 
     // 7. Reset player position & vitals
     const sp = levelData.spawn || { x: 15.5, z: 18.8, yaw: 0 };
@@ -429,6 +431,56 @@ export class CasaEngine {
     this._updateCamera(0);
     this._drawMinimap();
     this.cb.onHudUpdate?.(this.getHudState());
+  }
+
+  _disposeHeroTextures() {
+    if (this.heroTextures) {
+      for (const views of Object.values(this.heroTextures)) {
+        for (const tex of views) tex.dispose();
+      }
+    }
+    this.heroTextures = null;
+  }
+
+  refreshHeroSprite() {
+    this._disposeHeroTextures();
+    const config = getHero();
+    this.heroConfig = config;
+    this.heroTextures = { front: [], back: [] };
+    for (const view of ["front", "back"]) {
+      for (let frame = 0; frame < 3; frame++) {
+        const canvas = renderCharacter(config, { view, frame });
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.NearestFilter;
+        tex.generateMipmaps = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        this.heroTextures[view].push(tex);
+      }
+    }
+    this._selectHeroView();
+    if (this.heroSprite) this.heroSprite.material.needsUpdate = true;
+  }
+
+  _selectHeroView() {
+    if (!this.heroSprite || !this.heroTextures) return;
+    // The hero faces into the world, along the direction the player aims.
+    const forwardX = -Math.sin(this.player.yaw);
+    const forwardZ = -Math.cos(this.player.yaw);
+    const toCameraX = this.camera.position.x - this.player.x;
+    const toCameraZ = this.camera.position.z - this.player.z;
+    const facingCamera = forwardX * toCameraX + forwardZ * toCameraZ;
+    const view = this.player.cameraMode === "first" || facingCamera <= 0 ? "back" : "front";
+    let frame = 0;
+    if (this.player.walking && this.player.grounded) {
+      frame = [1, 0, 2, 0][Math.floor(this.player.walkTime * 9) % 4];
+    }
+    const tex = this.heroTextures[view][frame];
+    if (this.heroSprite.material.map !== tex) {
+      this.heroSprite.material.map = tex;
+    }
+    this.heroView = view;
+    this.heroFrame = frame;
   }
 
   _makeNameTag(name, mood) {
@@ -513,6 +565,7 @@ export class CasaEngine {
     if (this.heroSprite) {
       this.heroSprite.visible = this.player.cameraMode === "third";
     }
+    this._updateCamera(0);
     audio.playSfx("camera_flip_whoosh", 0.7);
     this.cb.onHudUpdate?.(this.getHudState());
   }
@@ -718,10 +771,14 @@ export class CasaEngine {
     const vx = (-sinY * moveFwd + cosY * moveRight) * speed;
     const vz = (-cosY * moveFwd - sinY * moveRight) * speed;
 
+    const beforeX = this.player.x;
+    const beforeZ = this.player.z;
     const nx = this.player.x + vx * dt;
     if (!this._isSolidAt(nx, this.player.z)) this.player.x = nx;
     const nz = this.player.z + vz * dt;
     if (!this._isSolidAt(this.player.x, nz)) this.player.z = nz;
+    this.player.walking = Math.hypot(this.player.x - beforeX, this.player.z - beforeZ) > 0.0001;
+    this.player.walkTime = this.player.walking ? (this.player.walkTime || 0) + dt : 0;
 
     // Footsteps
     if (mag > 0.2 && this.player.grounded) {
@@ -934,6 +991,7 @@ export class CasaEngine {
       this.camera.position.set(cx, eyeY + 1.45, cz);
       this.camera.lookAt(this.player.x, this.player.y + 1.1, this.player.z);
     }
+    this._selectHeroView();
   }
 
   _drawMinimap() {
