@@ -293,12 +293,12 @@ function outfitFor(cfg) {
  * 112x168 pixel character, ~7 heads tall. view = "front" | "back".
  * frame = 0 standing, 1 or 2 alternating walking steps.
  */
-export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null, colors = null } = {}) {
+export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
   const cfg = { ...DEFAULT_HERO, ...(config || {}) };
-  return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors });
+  return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir, dirSign });
 }
 
-function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors }) {
+function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir = "overhead", dirSign = 1 }) {
   const c = canvas || document.createElement("canvas");
   c.width = CHAR_W;
   c.height = CHAR_H;
@@ -320,7 +320,7 @@ function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, ele
     const mouthY = headTop + L.headH * 0.84;
     paintFace(fc, cfg, { headTop, chin: headTop + L.headH, hw, headH: L.headH, mood });
   };
-  paintCharacter(h, cfg, L, O, { view, pose: poseName, time, mood, weapon, element, drawFace, colors });
+  paintCharacter(h, cfg, L, O, { view, pose: poseName, time, mood, weapon, element, drawFace, colors, dir, dirSign });
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(hi, 0, 0, CHAR_W, CHAR_H);

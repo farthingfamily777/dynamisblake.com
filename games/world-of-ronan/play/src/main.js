@@ -63,10 +63,16 @@ async function boot() {
       if (fpCanvas && showFp) {
         const stance = hud.stance || "sword";
         const load = hud.loadout || engine.loadout || {};
+        const activeAb = engine.activeAbility;
         let id = load.melee || "sword";
-        if (stance === "ranged") id = load.ranged || "bow";
-        else if (stance === "magic" || stance === "spellsword") id = load.magic || "fire";
-        else if (stance === "support" || stance === "heal") id = load.support || "heal";
+        if (stance === "sword" && ["sword", "axe", "mace", "halberd", "dagger"].includes(activeAb)) id = activeAb;
+        else if (stance === "ranged") id = ["bow", "crossbow", "knives", "throwaxe"].includes(activeAb) ? activeAb : (load.ranged || "bow");
+        else if (stance === "magic") id = ["fire", "lightning", "ice", "poison"].includes(activeAb) ? activeAb : (load.magic || "fire");
+        else if (stance === "spellsword") id = load.melee || "sword";
+        else if (stance === "support" || stance === "heal") {
+          id = ["heal", "shield", "tornado", "summon", "bonearcher", "wraith", "boneknight", "hymn", "charm", "ward", "dirge"].includes(activeAb)
+            ? activeAb : (load.support || "heal");
+        }
         const act = engine.fpAction;
         let attack = null;
         if (act) {
@@ -75,7 +81,12 @@ async function boot() {
         }
         const hero = engine.heroConfig || {};
         drawFirstPerson(fpCanvas.getContext("2d"), {
-          stance, id, t: performance.now() / 1000, attack,
+          stance, id,
+          meleeId: load.melee || "sword",
+          magicId: load.magic || "fire",
+          t: performance.now() / 1000, attack,
+          dir: (act && act.dir) || "overhead",
+          dirSign: (act && act.dirSign != null) ? act.dirSign : 1,
           walking: Boolean(engine.player.walking),
           skin: hero.skin, sleeve: hero.tunic,
           colors: engine.weaponColors || null,

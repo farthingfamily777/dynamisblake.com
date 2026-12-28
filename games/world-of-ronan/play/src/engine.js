@@ -577,7 +577,7 @@ export class CasaEngine {
     if (act && now - act.start < act.dur) {
       const u = (now - act.start) / act.dur;
       const stage = u < 0.34 ? 0 : u < 0.68 ? 1 : 2;
-      if (act.kind === "melee") return { pose: ["melee1", "melee2", "melee3"][stage], weapon: act.weapon };
+      if (act.kind === "melee") return { pose: ["melee1", "melee2", "melee3"][stage], weapon: act.weapon, dir: act.dir || "overhead", dirSign: act.dirSign == null ? 1 : act.dirSign };
       if (act.kind === "bow") return { pose: stage === 2 ? "bow2" : "bow1", weapon: "bow" };
       if (act.kind === "xbow") return { pose: stage === 0 ? "xbow" : "xbow2", weapon: "crossbow" };
       if (act.kind === "throw") return { pose: stage === 0 ? "throw1" : "throw2", weapon: act.weapon };
@@ -601,11 +601,12 @@ export class CasaEngine {
     const choice = this._heroPose(frame);
     // Idle texture stays stable (saved-hero checks compare it); breathing is a sprite bob below.
     const tq = 0;
-    const key = [view, choice.pose, tq, choice.weapon || "", choice.element || "", JSON.stringify(this.weaponColors || {})].join("|");
+    const key = [view, choice.pose, tq, choice.weapon || "", choice.element || "", choice.dir || "", choice.dirSign || 1, JSON.stringify(this.weaponColors || {})].join("|");
     if (tex.userData.poseKey === key) return;
     renderCharacter(this.heroConfig, {
       view, frame, canvas: tex.image, pose: choice.pose, time: tq,
       weapon: choice.weapon || null, element: choice.element || null, colors: this.weaponColors || null,
+      dir: choice.dir || "overhead", dirSign: choice.dirSign == null ? 1 : choice.dirSign,
     });
     tex.userData.poseKey = key;
     tex.needsUpdate = true;

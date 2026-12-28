@@ -272,7 +272,7 @@ export function paintFace(ctx, cfg, { headTop, chin, hw, headH, mood = 0 }) {
 /**
  * Paint a character. Coordinates are the 144x168 design space.
  */
-export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null } = {}) {
+export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
   WC = colors || null;
   const P = poseParams(pose, time);
   const back = view === "back";
@@ -412,9 +412,24 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     if (P.air) { ey -= 6; hy -= 14; ex += side * 4; hx += side * 6; }
     if (P.action === "melee") {
       if (side > 0) {
-        if (P.phase === 0) { ex = sx + 8; ey = sy - 6; hx = sx + 4; hy = sy - 18; }
-        if (P.phase === 1) { ex = sx + 10; ey = sy + 6; hx = sx + 20; hy = sy + 12; }
-        if (P.phase === 2) { ex = CX + 8; ey = sy + 14; hx = CX - 4; hy = sy + 22; }
+        if (dir === "stab") {
+          if (P.phase === 0) { ex = sx + 10; ey = sy + 12; hx = sx + 4; hy = sy + 16; }
+          if (P.phase === 1) { ex = sx + 14; ey = sy + 2; hx = sx + 28; hy = sy - 4; }
+          if (P.phase === 2) { ex = sx + 8; ey = sy + 8; hx = sx + 16; hy = sy + 10; }
+        } else if (dir === "horizontal") {
+          if (P.phase === 0) { ex = sx + 16; ey = sy + 4; hx = sx + 26; hy = sy + 2; }
+          if (P.phase === 1) { ex = CX + 4; ey = sy + 8; hx = CX - 18; hy = sy + 8; }
+          if (P.phase === 2) { ex = CX - 6; ey = sy + 12; hx = CX - 24; hy = sy + 14; }
+        } else if (dir === "diagonal") {
+          if (P.phase === 0) { ex = sx + 14; ey = sy - 10; hx = sx + 20; hy = sy - 20; }
+          if (P.phase === 1) { ex = CX + 8; ey = sy + 8; hx = CX - 12; hy = sy + 18; }
+          if (P.phase === 2) { ex = CX - 4; ey = sy + 16; hx = CX - 20; hy = sy + 26; }
+        } else {
+          // overhead chop
+          if (P.phase === 0) { ex = sx + 6; ey = sy - 10; hx = sx + 2; hy = sy - 24; }
+          if (P.phase === 1) { ex = sx + 8; ey = sy + 8; hx = sx + 12; hy = sy + 18; }
+          if (P.phase === 2) { ex = CX + 10; ey = sy + 16; hx = CX + 6; hy = sy + 26; }
+        }
       } else { hx -= 2; }
     } else if (P.action === "bow") {
       if (side < 0) { ex = CX - 16; ey = sy + 4; hx = CX - 30; hy = sy + 8; }
@@ -698,14 +713,38 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   // ---------- weapons & effects in hands
   const rh = hands[1], lh = hands[-1];
   if (weapon && P.action === "melee") {
-    const ang = P.phase === 0 ? 0.5 : P.phase === 1 ? 1.9 : 2.8;
+    let ang = P.phase === 0 ? 0.35 : P.phase === 1 ? 1.85 : 2.65;
+    if (dir === "stab") ang = P.phase === 0 ? 1.25 : P.phase === 1 ? 1.57 : 1.42;
+    else if (dir === "horizontal") ang = P.phase === 0 ? 1.2 : P.phase === 1 ? -1.45 : -1.85;
+    else if (dir === "diagonal") ang = P.phase === 0 ? 0.65 : P.phase === 1 ? -1.05 : -1.45;
     drawWeapon(ctx, weapon, rh.x, rh.y, ang, 1.45);
     if (P.phase === 1) {
-      // comic slash arc
-      ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(CX, shoulderY + 4, 46, -1.2, 0.6); ctx.stroke();
-      ctx.strokeStyle = INK; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.arc(CX, shoulderY + 4, 49, -1.1, 0.5); ctx.stroke();
+      ctx.lineCap = "round";
+      if (dir === "stab") {
+        // Horizontal forward comic thrust lines
+        ctx.strokeStyle = INK; ctx.lineWidth = 4.5;
+        ctx.beginPath(); ctx.moveTo(rh.x + 12, rh.y - 6); ctx.lineTo(rh.x + 42, rh.y - 6); ctx.moveTo(rh.x + 14, rh.y + 6); ctx.lineTo(rh.x + 40, rh.y + 6); ctx.stroke();
+        ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(rh.x + 12, rh.y - 6); ctx.lineTo(rh.x + 42, rh.y - 6); ctx.moveTo(rh.x + 14, rh.y + 6); ctx.lineTo(rh.x + 40, rh.y + 6); ctx.stroke();
+      } else if (dir === "horizontal") {
+        // Wide side-to-side horizontal comic slash
+        ctx.strokeStyle = INK; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(CX - 48, shoulderY + 10); ctx.quadraticCurveTo(CX, shoulderY + 2, CX + 48, shoulderY + 10); ctx.stroke();
+        ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(CX - 48, shoulderY + 10); ctx.quadraticCurveTo(CX, shoulderY + 2, CX + 48, shoulderY + 10); ctx.stroke();
+      } else if (dir === "diagonal") {
+        // Diagonal 45-degree comic slash
+        ctx.strokeStyle = INK; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(CX + 44 * dirSign, shoulderY - 26); ctx.quadraticCurveTo(CX, shoulderY + 4, CX - 42 * dirSign, shoulderY + 34); ctx.stroke();
+        ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(CX + 44 * dirSign, shoulderY - 26); ctx.quadraticCurveTo(CX, shoulderY + 4, CX - 42 * dirSign, shoulderY + 34); ctx.stroke();
+      } else {
+        // Overhead chop arc
+        ctx.strokeStyle = INK; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(CX, shoulderY + 4, 46, -1.5, 0.7); ctx.stroke();
+        ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(CX, shoulderY + 4, 46, -1.5, 0.7); ctx.stroke();
+      }
     }
   } else if (weapon && (P.action === "bow")) {
     drawWeapon.pull = P.phase === 0 ? 12 : 0;

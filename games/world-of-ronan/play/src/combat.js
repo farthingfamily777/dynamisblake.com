@@ -466,20 +466,47 @@ export const combatMethods = {
     }
   },
 
+  _getMeleeDirection() {
+    let fwd = 0, right = 0;
+    if (this.keys) {
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) fwd += 1;
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) fwd -= 1;
+      if (this.keys.has("KeyD")) right += 1;
+      if (this.keys.has("KeyA")) right -= 1;
+    }
+    if (this.joy) {
+      if (Math.abs(this.joy.y) > 0.22) fwd -= this.joy.y;
+      if (Math.abs(this.joy.x) > 0.22) right += this.joy.x;
+    }
+    const hasFwd = Math.abs(fwd) > 0.22;
+    const hasRight = Math.abs(right) > 0.22;
+    const dirSign = right < -0.22 ? -1 : 1;
+    if (hasFwd && hasRight) return { dir: "diagonal", dirSign };
+    if (hasRight) return { dir: "horizontal", dirSign };
+    if (fwd > 0.22) return { dir: "stab", dirSign: 1 };
+    return { dir: "overhead", dirSign: 1 };
+  },
+
   _beginHeroAction(stance) {
     const load=this.loadout || {};
-    let kind="melee", weapon=load.melee || "sword";
+    let kind="melee", weapon=load.melee || "sword", dir="overhead", dirSign=1, magicId=null;
     if(stance==="sword" && this.activeAbility && ABILITIES[this.activeAbility]?.group==="melee" && this.activeAbility!=="spellsword") weapon=this.activeAbility;
+    if(stance==="sword" || stance==="spellsword") {
+      const m=this._getMeleeDirection();
+      dir=m.dir; dirSign=m.dirSign;
+    }
     if(stance==="ranged") {
       weapon=load.ranged || "bow";
       kind=weapon==="bow"?"bow":weapon==="crossbow"?"xbow":"throw";
-    } else if(stance==="magic" || stance==="spellsword") {
+    } else if(stance==="magic") {
       kind="cast"; weapon=load.magic || "fire";
+    } else if(stance==="spellsword") {
+      kind="melee"; weapon=load.melee || "sword"; magicId=load.magic || "fire";
     } else if(stance==="support" || stance==="heal") {
       kind="cast"; weapon=load.support || "heal";
       if(this.activeAbility && ["support","summon","bard"].includes(ABILITIES[this.activeAbility]?.group)) weapon=this.activeAbility;
     }
-    this.heroAction={kind, weapon, start:performance.now()/1000, dur: kind==="cast"?0.72:0.48};
+    this.heroAction={kind, weapon, dir, dirSign, magicId, start:performance.now()/1000, dur: kind==="cast"?0.72:0.48};
     this.fpAction=this.heroAction;
   },
 

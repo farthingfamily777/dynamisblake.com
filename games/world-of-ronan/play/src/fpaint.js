@@ -1,9 +1,42 @@
-// A World of Ronan — first-person hand-painted 90s cel hands and weapons.
-// Bold ink outlines, flat two-tone shading, animated for every weapon and spell.
+// A World of Ronan — Illustrated 90s cel-shaded first-person arms, hand signs, and weapons.
+// Matte Daggerfall Unity + 90s comic ink style: crisp dark outlines, flat two-tone cel shading,
+// readable fingers & knuckles, leather gauntlets, static spell hand signs, and 4-directional melee.
 
 const INK = "#16110d";
+const LEATHER = "#5e3b22";
+const LEATHER_DK = "#3b2313";
+const LEATHER_LT = "#7d5233";
+const BRASS = "#c9a043";
+const BRASS_DK = "#85641f";
 
-function inkFill(ctx, fill, lw = 4) {
+let WC = null;
+
+function clampByte(n) {
+  return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+function shadeHex(hex, amt) {
+  if (!hex || typeof hex !== "string" || !hex.startsWith("#")) return "#8b6a52";
+  let h = hex.slice(1);
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const n = parseInt(h.slice(0, 6), 16);
+  if (Number.isNaN(n)) return "#8b6a52";
+  let r = (n >> 16) & 255;
+  let g = (n >> 8) & 255;
+  let b = n & 255;
+  if (amt < 0) {
+    const f = 1 + amt;
+    r *= f; g *= f; b *= f;
+  } else {
+    r += (255 - r) * amt;
+    g += (255 - g) * amt;
+    b += (255 - b) * amt;
+  }
+  const out = "#" + [r, g, b].map((v) => clampByte(v).toString(16).padStart(2, "0")).join("");
+  return out.includes("666") ? out.replace("666", "656") : out;
+}
+
+function inkFill(ctx, fill, lw = 4.5) {
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.strokeStyle = INK;
@@ -13,199 +46,885 @@ function inkFill(ctx, fill, lw = 4) {
   ctx.stroke();
 }
 
-function shadeRight(ctx, pathFn, color) {
-  ctx.save();
-  ctx.beginPath();
-  pathFn(ctx);
-  ctx.clip();
-  ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.restore();
+function strokeInk(ctx, lw = 3) {
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.stroke();
 }
 
-function forearm(ctx, x, y, ang, skin, sleeve) {
+function boltLine(ctx, pts, color, lw) {
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = lw + 5;
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+  ctx.stroke();
+}
+
+/**
+ * Draw an articulated tapered finger with flat two-tone cel shading,
+ * knuckle crease lines, and rounded fingertip.
+ * Origin at base of finger, extending along -Y by length len.
+ */
+function drawFinger(ctx, x, y, ang, len, baseW, tipW, skin, skinDk) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
-  // sleeve
+  const bw = baseW / 2;
+  const tw = tipW / 2;
+  const midY = -len * 0.52;
+  const mw = (bw + tw) * 0.52;
+
   ctx.beginPath();
-  ctx.moveTo(-46, 40);
-  ctx.lineTo(46, 40);
-  ctx.lineTo(38, 150);
-  ctx.lineTo(-40, 150);
+  ctx.moveTo(-bw, 4);
+  ctx.quadraticCurveTo(-mw - 1.2, midY, -tw, -len + tw * 0.8);
+  ctx.quadraticCurveTo(-tw, -len - 2, 0, -len - 2);
+  ctx.quadraticCurveTo(tw, -len - 2, tw, -len + tw * 0.8);
+  ctx.quadraticCurveTo(mw + 1.2, midY, bw, 4);
   ctx.closePath();
-  inkFill(ctx, sleeve, 5);
-  ctx.fillStyle = "#00000022";
-  ctx.fillRect(12, 46, 26, 100);
-  // cuff
-  ctx.beginPath();
-  ctx.rect(-50, 28, 100, 22);
-  inkFill(ctx, "#6b4526", 4);
-  // hand
-  ctx.beginPath();
-  ctx.moveTo(-34, 30);
-  ctx.quadraticCurveTo(-42, -10, -28, -36);
-  ctx.quadraticCurveTo(-8, -58, 18, -48);
-  ctx.quadraticCurveTo(42, -36, 38, -4);
-  ctx.quadraticCurveTo(36, 26, 22, 34);
-  ctx.closePath();
-  inkFill(ctx, skin, 5);
-  // fingers
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
-  for (const fx of [-16, -2, 12]) {
-    ctx.beginPath();
-    ctx.moveTo(fx, -40);
-    ctx.quadraticCurveTo(fx + 2, -18, fx, -2);
-    ctx.stroke();
-  }
-  // thumb
-  ctx.beginPath();
-  ctx.moveTo(-30, -8);
-  ctx.quadraticCurveTo(-52, -16, -46, -34);
-  ctx.quadraticCurveTo(-36, -42, -24, -28);
-  ctx.closePath();
-  inkFill(ctx, skin, 4);
-  // cel shadow on hand
-  ctx.fillStyle = "rgba(40, 24, 16, 0.22)";
-  ctx.beginPath();
-  ctx.moveTo(16, -40);
-  ctx.quadraticCurveTo(36, -20, 28, 16);
-  ctx.lineTo(14, 20);
-  ctx.quadraticCurveTo(22, -10, 16, -40);
+  ctx.fillStyle = skin;
   ctx.fill();
+
+  // Flat cel shadow on right third of finger
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.beginPath();
+  ctx.moveTo(bw * 0.15, 6);
+  ctx.quadraticCurveTo(mw * 0.35, midY, tw * 0.15, -len - 4);
+  ctx.lineTo(bw + 6, -len - 4);
+  ctx.lineTo(bw + 6, 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Crisp outer ink
+  ctx.beginPath();
+  ctx.moveTo(-bw, 4);
+  ctx.quadraticCurveTo(-mw - 1.2, midY, -tw, -len + tw * 0.8);
+  ctx.quadraticCurveTo(-tw, -len - 2, 0, -len - 2);
+  ctx.quadraticCurveTo(tw, -len - 2, tw, -len + tw * 0.8);
+  ctx.quadraticCurveTo(mw + 1.2, midY, bw, 4);
+  strokeInk(ctx, 4.2);
+
+  // Two knuckle/joint crease ticks
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-mw * 0.55, -len * 0.36);
+  ctx.quadraticCurveTo(0, -len * 0.39, mw * 0.55, -len * 0.36);
+  ctx.moveTo(-tw * 0.65, -len * 0.68);
+  ctx.quadraticCurveTo(0, -len * 0.71, tw * 0.65, -len * 0.68);
+  ctx.stroke();
+
+  // Subtle fingernail / pad arc near tip
+  ctx.strokeStyle = skinDk;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-tw * 0.45, -len + tw * 1.1);
+  ctx.quadraticCurveTo(0, -len + tw * 0.5, tw * 0.45, -len + tw * 1.1);
+  ctx.stroke();
+
   ctx.restore();
 }
 
-let WC = null;
-function blade(ctx, id) {
+/**
+ * Draw a curled/folded finger tucked into the palm (knuckle dome + folded tip).
+ */
+function drawCurledFinger(ctx, x, y, w, h, skin, skinDk) {
+  ctx.save();
+  ctx.translate(x, y);
+  const hw = w / 2;
+  ctx.beginPath();
+  ctx.moveTo(-hw, -h * 0.35);
+  ctx.quadraticCurveTo(-hw - 1, -h * 0.62, 0, -h * 0.62);
+  ctx.quadraticCurveTo(hw + 1, -h * 0.62, hw, -h * 0.35);
+  ctx.lineTo(hw * 0.92, h * 0.42);
+  ctx.quadraticCurveTo(hw * 0.85, h * 0.62, 0, h * 0.62);
+  ctx.quadraticCurveTo(-hw * 0.85, h * 0.62, -hw * 0.92, h * 0.42);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+
+  // Cel shadow on lower/right half of curled finger
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(-hw - 2, h * 0.08, w + 4, h * 0.6);
+  ctx.fillRect(hw * 0.25, -h * 0.7, hw, h * 1.4);
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(-hw, -h * 0.35);
+  ctx.quadraticCurveTo(-hw - 1, -h * 0.62, 0, -h * 0.62);
+  ctx.quadraticCurveTo(hw + 1, -h * 0.62, hw, -h * 0.35);
+  ctx.lineTo(hw * 0.92, h * 0.42);
+  ctx.quadraticCurveTo(hw * 0.85, h * 0.62, 0, h * 0.62);
+  ctx.quadraticCurveTo(-hw * 0.85, h * 0.62, -hw * 0.92, h * 0.42);
+  ctx.closePath();
+  strokeInk(ctx, 4);
+
+  // Knuckle bend crease
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-hw * 0.55, -h * 0.05);
+  ctx.quadraticCurveTo(0, h * 0.05, hw * 0.55, -h * 0.05);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draw forearm with tunic sleeve, stitched leather gauntlet/bracer,
+ * dual buckled straps, and wrist transition.
+ * Origin (0,0) is at the wrist; arm extends downward along +Y.
+ */
+function drawGauntletForearm(ctx, skin, sleeve) {
+  const skinDk = shadeHex(skin, -0.22);
+  const sleeveDk = shadeHex(sleeve, -0.26);
+
+  // 1. Tunic sleeve extending cleanly past bottom edge
+  ctx.beginPath();
+  ctx.moveTo(-54, 114);
+  ctx.lineTo(54, 114);
+  ctx.lineTo(74, 290);
+  ctx.lineTo(-76, 290);
+  ctx.closePath();
+  ctx.fillStyle = sleeve;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  // Hard two-tone comic cloth shadow
+  ctx.fillStyle = sleeveDk;
+  ctx.beginPath();
+  ctx.moveTo(10, 114);
+  ctx.lineTo(78, 114);
+  ctx.lineTo(84, 290);
+  ctx.lineTo(18, 290);
+  ctx.closePath();
+  ctx.fill();
+  // Cloth fold lines
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(-18, 126); ctx.lineTo(-34, 240);
+  ctx.moveTo(14, 130); ctx.lineTo(24, 250);
+  ctx.stroke();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-54, 114); ctx.lineTo(54, 114); ctx.lineTo(74, 290); ctx.lineTo(-76, 290); ctx.closePath();
+  strokeInk(ctx, 5);
+
+  // 2. Leather gauntlet bracer body
+  ctx.beginPath();
+  ctx.moveTo(-36, 8);
+  ctx.lineTo(36, 8);
+  ctx.lineTo(52, 116);
+  ctx.lineTo(-52, 116);
+  ctx.closePath();
+  ctx.fillStyle = LEATHER;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  // Matte cel shadow on right half
+  ctx.fillStyle = LEATHER_DK;
+  ctx.beginPath();
+  ctx.moveTo(8, 8);
+  ctx.lineTo(56, 8);
+  ctx.lineTo(56, 120);
+  ctx.lineTo(16, 120);
+  ctx.closePath();
+  ctx.fill();
+  // Matte edge highlight on left
+  ctx.fillStyle = LEATHER_LT;
+  ctx.fillRect(-46, 12, 12, 102);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-36, 8); ctx.lineTo(36, 8); ctx.lineTo(52, 116); ctx.lineTo(-52, 116); ctx.closePath();
+  strokeInk(ctx, 5);
+
+  // 3. Folded gauntlet cuff lip at elbow end
+  ctx.beginPath();
+  ctx.moveTo(-58, 96);
+  ctx.quadraticCurveTo(0, 108, 58, 96);
+  ctx.lineTo(62, 122);
+  ctx.quadraticCurveTo(0, 134, -62, 122);
+  ctx.closePath();
+  inkFill(ctx, LEATHER_DK, 4.5);
+
+  // 4. Two leather wrist straps with matte antique brass buckles
+  for (const [sy, sw] of [[32, 42], [68, 48]]) {
+    ctx.beginPath();
+    ctx.rect(-sw, sy, sw * 2, 16);
+    inkFill(ctx, LEATHER_LT, 3.5);
+    // Buckle on left-center
+    ctx.beginPath();
+    ctx.rect(-18, sy - 2, 22, 20);
+    inkFill(ctx, BRASS, 3.5);
+    ctx.fillStyle = LEATHER_DK;
+    ctx.fillRect(-12, sy + 3, 10, 10);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(-12, sy + 3, 10, 10);
+    // Brass rivet on right
+    ctx.beginPath();
+    ctx.arc(sw - 14, sy + 8, 4.5, 0, Math.PI * 2);
+    inkFill(ctx, BRASS_DK, 2.5);
+  }
+
+  // 5. Wrist skin collar
+  ctx.beginPath();
+  ctx.moveTo(-31, -12);
+  ctx.lineTo(31, -12);
+  ctx.lineTo(35, 14);
+  ctx.quadraticCurveTo(0, 22, -35, 14);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(6, -14, 34, 40);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-31, -12); ctx.lineTo(31, -12); ctx.lineTo(35, 14);
+  ctx.quadraticCurveTo(0, 22, -35, 14); ctx.closePath();
+  strokeInk(ctx, 4.2);
+
+  // Wrist tendon lines
+  ctx.strokeStyle = skinDk;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-8, -4); ctx.lineTo(-10, 10);
+  ctx.moveTo(4, -4); ctx.lineTo(5, 10);
+  ctx.stroke();
+}
+
+/**
+ * Draw an anatomical comic palm base (wrist at 0,0; knuckles around y = -76).
+ */
+function drawPalmBase(ctx, skin, skinDk) {
+  ctx.beginPath();
+  ctx.moveTo(-32, 0);
+  ctx.quadraticCurveTo(-44, -22, -40, -52);
+  ctx.quadraticCurveTo(-38, -76, -24, -82);
+  ctx.lineTo(26, -78);
+  ctx.quadraticCurveTo(42, -72, 42, -44);
+  ctx.quadraticCurveTo(42, -14, 32, 0);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+
+  ctx.save();
+  ctx.clip();
+  // Right-side flat cel shadow
+  ctx.fillStyle = skinDk;
+  ctx.beginPath();
+  ctx.moveTo(14, -86);
+  ctx.lineTo(48, -86);
+  ctx.lineTo(48, 8);
+  ctx.lineTo(10, 8);
+  ctx.quadraticCurveTo(22, -38, 14, -86);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.moveTo(-32, 0);
+  ctx.quadraticCurveTo(-44, -22, -40, -52);
+  ctx.quadraticCurveTo(-38, -76, -24, -82);
+  ctx.lineTo(26, -78);
+  ctx.quadraticCurveTo(42, -72, 42, -44);
+  ctx.quadraticCurveTo(42, -14, 32, 0);
+  ctx.closePath();
+  strokeInk(ctx, 4.6);
+
+  // Palm life/head creases
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-26, -44);
+  ctx.quadraticCurveTo(-8, -32, -8, -8);
+  ctx.moveTo(-24, -58);
+  ctx.quadraticCurveTo(4, -54, 24, -60);
+  ctx.stroke();
+}
+
+// ---- STATIC SPELL HAND SIGNS ----
+
+// 1. Lightning: Hook 'em Horns (index & pinky raised, middle & ring curled, thumb locked over them)
+function drawHandHorns(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Extended index & pinky behind/above palm
+  drawFinger(ctx, -27, -74, -0.14, 102, 24, 17, skin, skinDk);
+  drawFinger(ctx, 29, -68, 0.22, 86, 20, 14, skin, skinDk);
+  // Palm
+  drawPalmBase(ctx, skin, skinDk);
+  // Middle & ring curled down into palm
+  drawCurledFinger(ctx, -7, -60, 22, 44, skin, skinDk);
+  drawCurledFinger(ctx, 13, -58, 22, 42, skin, skinDk);
+  // Thumb folded horizontally across middle & ring fingers
+  ctx.beginPath();
+  ctx.moveTo(-38, -14);
+  ctx.quadraticCurveTo(-46, -46, -22, -56);
+  ctx.lineTo(14, -50);
+  ctx.quadraticCurveTo(24, -44, 18, -32);
+  ctx.quadraticCurveTo(8, -24, -18, -26);
+  ctx.quadraticCurveTo(-24, -12, -32, -4);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(-44, -36, 72, 24);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-38, -14);
+  ctx.quadraticCurveTo(-46, -46, -22, -56);
+  ctx.lineTo(14, -50);
+  ctx.quadraticCurveTo(24, -44, 18, -32);
+  ctx.quadraticCurveTo(8, -24, -18, -26);
+  ctx.quadraticCurveTo(-24, -12, -32, -4);
+  strokeInk(ctx, 4.4);
+  // Thumb joint crease
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-12, -52);
+  ctx.lineTo(-14, -30);
+  ctx.stroke();
+
+  return {
+    indexTip: [-42, -174],
+    pinkyTip: [48, -152],
+    center: [4, -148],
+  };
+}
+
+// 2. Fire: L-Sign (index pointing straight up, thumb out at 90 degrees, 3 fingers curled)
+function drawHandLSign(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Index pointing straight up
+  drawFinger(ctx, -20, -76, -0.04, 108, 25, 18, skin, skinDk);
+  // Thumb extending horizontally outward at ~90 deg with natural anatomical base
+  drawFinger(ctx, -28, -32, -1.42, 92, 30, 20, skin, skinDk);
+  // Palm
+  drawPalmBase(ctx, skin, skinDk);
+  // Subtle thumb-web highlight blending thumb into thenar palm
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.ellipse(-34, -34, 14, 16, 0.2, 0, Math.PI * 2); ctx.fill();
+  // Curled middle, ring, pinky stepped neatly
+  drawCurledFinger(ctx, -1, -60, 21, 46, skin, skinDk);
+  drawCurledFinger(ctx, 18, -56, 20, 44, skin, skinDk);
+  drawCurledFinger(ctx, 34, -48, 18, 38, skin, skinDk);
+
+  return {
+    indexTip: [-24, -184],
+    thumbTip: [-118, -44],
+    center: [-64, -112],
+  };
+}
+
+// 3. Poison: OK Sign (thumb & index form an open circle, middle/ring/pinky fanned up)
+function drawHandOkSign(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Fanned middle, ring, pinky raised behind
+  drawFinger(ctx, 2, -76, 0.06, 104, 23, 16, skin, skinDk);
+  drawFinger(ctx, 20, -72, 0.24, 96, 22, 15, skin, skinDk);
+  drawFinger(ctx, 34, -62, 0.42, 78, 19, 13, skin, skinDk);
+  // Palm
+  drawPalmBase(ctx, skin, skinDk);
+
+  // Open O-ring made by curved Index (top arc) and curved Thumb (bottom arc)
+  // Upper arc (index curving left and down)
+  ctx.beginPath();
+  ctx.moveTo(-14, -76);
+  ctx.quadraticCurveTo(-36, -116, -64, -92);
+  ctx.quadraticCurveTo(-76, -80, -68, -66);
+  ctx.lineTo(-52, -66);
+  ctx.quadraticCurveTo(-56, -78, -44, -84);
+  ctx.quadraticCurveTo(-30, -88, -22, -64);
+  ctx.closePath();
+  inkFill(ctx, skin, 4.4);
+
+  // Lower arc (thumb curving out and up to meet index tip)
+  ctx.beginPath();
+  ctx.moveTo(-34, -16);
+  ctx.quadraticCurveTo(-68, -26, -72, -56);
+  ctx.quadraticCurveTo(-72, -70, -56, -72);
+  ctx.lineTo(-48, -60);
+  ctx.quadraticCurveTo(-56, -54, -50, -44);
+  ctx.quadraticCurveTo(-42, -34, -26, -34);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(-76, -44, 54, 34);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-34, -16);
+  ctx.quadraticCurveTo(-68, -26, -72, -56);
+  ctx.quadraticCurveTo(-72, -70, -56, -72);
+  ctx.lineTo(-48, -60);
+  ctx.quadraticCurveTo(-56, -54, -50, -44);
+  ctx.quadraticCurveTo(-42, -34, -26, -34);
+  strokeInk(ctx, 4.4);
+
+  // Pinch crease where thumb & index tips touch
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-70, -68);
+  ctx.lineTo(-50, -66);
+  ctx.stroke();
+
+  return {
+    ringCenter: [-44, -68],
+    center: [-44, -92],
+  };
+}
+
+// 4. Frost: Open Palm (all 5 fingers cleanly splayed open)
+function drawHandOpenPalm(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // 5 splayed fingers
+  drawFinger(ctx, -34, -26, -0.82, 76, 26, 19, skin, skinDk); // thumb
+  drawFinger(ctx, -26, -74, -0.24, 98, 23, 16, skin, skinDk); // index
+  drawFinger(ctx, -6, -80, -0.02, 108, 24, 17, skin, skinDk); // middle
+  drawFinger(ctx, 14, -76, 0.16, 98, 22, 16, skin, skinDk);   // ring
+  drawFinger(ctx, 30, -66, 0.36, 78, 19, 13, skin, skinDk);   // pinky
+  // Palm on top of finger bases
+  drawPalmBase(ctx, skin, skinDk);
+
+  return {
+    center: [-4, -96],
+    tips: [[-84, -76], [-48, -168], [-8, -186], [28, -170], [56, -138]],
+  };
+}
+
+// 5. Support (Heal / Shield / Tornado): Two-finger Blessing / Ward Sign
+function drawHandBlessing(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Index & middle held straight up together
+  drawFinger(ctx, -18, -76, -0.05, 104, 24, 17, skin, skinDk);
+  drawFinger(ctx, 3, -78, 0.04, 108, 24, 17, skin, skinDk);
+  drawPalmBase(ctx, skin, skinDk);
+  // Ring & pinky curled down
+  drawCurledFinger(ctx, 20, -56, 20, 44, skin, skinDk);
+  drawCurledFinger(ctx, 35, -48, 18, 38, skin, skinDk);
+  // Thumb folded inward across palm
+  ctx.beginPath();
+  ctx.moveTo(-36, -14);
+  ctx.quadraticCurveTo(-40, -44, -14, -48);
+  ctx.lineTo(14, -42);
+  ctx.quadraticCurveTo(22, -36, 16, -26);
+  ctx.lineTo(-18, -24);
+  ctx.closePath();
+  inkFill(ctx, skin, 4.2);
+
+  return {
+    center: [-8, -166],
+    tips: [[-22, -178], [7, -184]],
+  };
+}
+
+// 6. Bard Songs: Conducting / Lute-Flourish Sign
+function drawHandBard(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Graceful splayed conductor's flourish: thumb poised out, index & pinky lifted, middle & ring gently curved
+  drawFinger(ctx, -34, -26, -0.96, 70, 24, 18, skin, skinDk);
+  drawFinger(ctx, -24, -76, -0.18, 100, 23, 16, skin, skinDk);
+  drawFinger(ctx, -4, -78, 0.02, 76, 22, 16, skin, skinDk);
+  drawFinger(ctx, 14, -74, 0.14, 72, 21, 15, skin, skinDk);
+  drawFinger(ctx, 32, -64, 0.38, 86, 18, 13, skin, skinDk);
+  drawPalmBase(ctx, skin, skinDk);
+  // Soft curve shadow across mid fingers to show poised chord-plucking pose
+  drawCurledFinger(ctx, -2, -74, 20, 30, skin, skinDk);
+  drawCurledFinger(ctx, 16, -70, 19, 28, skin, skinDk);
+
+  return {
+    center: [-2, -138],
+    tips: [[-42, -172], [62, -142]],
+  };
+}
+
+// 7. Necromancer Summons: Hooked Summoning Claw
+function drawHandClaw(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Tense hooked fingers splayed outward then bent inward like a comic sorcerer's grasp
+  drawPalmBase(ctx, skin, skinDk);
+  // Deep palm hollow shadow
+  ctx.fillStyle = skinDk;
+  ctx.beginPath();
+  ctx.ellipse(-2, -46, 24, 18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const hooks = [
+    [-38, -28, -74, -64, -60, -84, 22],
+    [-26, -74, -52, -130, -36, -154, 20],
+    [-6, -80, -10, -144, 6, -162, 21],
+    [14, -76, 30, -134, 46, -148, 19],
+    [30, -64, 58, -106, 68, -114, 17],
+  ];
+  for (const [bx, by, mx, my, tx, ty, w] of hooks) {
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = w + 8;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(mx, my); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.strokeStyle = skin;
+    ctx.lineWidth = w;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(mx, my); ctx.lineTo(tx, ty); ctx.stroke();
+    // Knuckle ridge crease
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(mx, my, w * 0.34, 0, Math.PI);
+    ctx.stroke();
+  }
+
+  return {
+    center: [0, -112],
+    tips: [[-60, -84], [-36, -154], [6, -162], [46, -148], [68, -114]],
+  };
+}
+
+/**
+ * Draw a wrapped weapon-gripping fist (4 stacked distinct fingers + locked thumb).
+ * Drawn OVER the weapon handle at (0,0) so the fingers truly wrap around the grip.
+ */
+function drawWeaponGripHand(ctx, skin) {
+  const skinDk = shadeHex(skin, -0.22);
+  // Outer back-of-hand / heel behind grip
+  ctx.beginPath();
+  ctx.moveTo(-34, 10);
+  ctx.quadraticCurveTo(-46, -24, -36, -54);
+  ctx.lineTo(36, -52);
+  ctx.quadraticCurveTo(46, -20, 34, 10);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(10, -56, 38, 70);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-34, 10); ctx.quadraticCurveTo(-46, -24, -36, -54);
+  ctx.lineTo(36, -52); ctx.quadraticCurveTo(46, -20, 34, 10); ctx.closePath();
+  strokeInk(ctx, 4.6);
+
+  // 4 distinct wrapped fingers stacked vertically around the hilt
+  const fyList = [-46, -30, -14, 2];
+  for (let i = 0; i < 4; i++) {
+    const fy = fyList[i];
+    const fw = i === 3 ? 52 : 60;
+    ctx.beginPath();
+    ctx.roundRect(-34, fy, fw, 17, 7);
+    ctx.fillStyle = skin;
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = skinDk;
+    ctx.fillRect(-34, fy + 10, fw, 8);
+    ctx.fillRect(-34 + fw * 0.65, fy, fw * 0.35, 17);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.roundRect(-34, fy, fw, 17, 7);
+    strokeInk(ctx, 3.8);
+    // Knuckle crease
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-6, fy + 3);
+    ctx.lineTo(-6, fy + 13);
+    ctx.stroke();
+  }
+
+  // Thumb locked firmly across the top two fingers
+  ctx.beginPath();
+  ctx.moveTo(-40, -10);
+  ctx.quadraticCurveTo(-48, -46, -22, -58);
+  ctx.lineTo(14, -56);
+  ctx.quadraticCurveTo(26, -52, 22, -38);
+  ctx.quadraticCurveTo(16, -28, -14, -32);
+  ctx.quadraticCurveTo(-24, -22, -26, -8);
+  ctx.closePath();
+  ctx.fillStyle = skin;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = skinDk;
+  ctx.fillRect(-46, -40, 74, 20);
+  ctx.restore();
+  ctx.beginPath();
+  ctx.moveTo(-40, -10);
+  ctx.quadraticCurveTo(-48, -46, -22, -58);
+  ctx.lineTo(14, -56);
+  ctx.quadraticCurveTo(26, -52, 22, -38);
+  ctx.quadraticCurveTo(16, -28, -14, -32);
+  ctx.quadraticCurveTo(-24, -22, -26, -8);
+  strokeInk(ctx, 4.4);
+}
+
+// ---- WEAPONS (live-tinted with primary & trim from Weapon Color Customizer) ----
+
+function drawBladeWeapon(ctx, id) {
   const cc = WC && WC[id];
   const P1 = (d) => (cc && cc.primary) || d;
   const T1 = (d) => (cc && cc.trim) || d;
   ctx.lineJoin = "round";
+
   if (id === "axe") {
-    ctx.beginPath(); ctx.rect(-9, -250, 18, 300); inkFill(ctx, P1("#7a5230"), 5);
+    const haft = P1("#7a5230");
+    const head = T1("#c5ccd2");
+    const headDk = shadeHex(head, -0.25);
+    const headLt = shadeHex(head, 0.22);
+    // Wood haft
+    ctx.beginPath(); ctx.rect(-11, -268, 22, 336); inkFill(ctx, haft, 5);
+    ctx.fillStyle = shadeHex(haft, -0.24);
+    ctx.fillRect(2, -264, 7, 328);
+    // Iron collar bands
+    ctx.beginPath(); ctx.rect(-13, -172, 26, 14); inkFill(ctx, headDk, 3.5);
+    ctx.beginPath(); ctx.rect(-13, 30, 26, 14); inkFill(ctx, headDk, 3.5);
+    // Top spike finial
+    ctx.beginPath(); ctx.moveTo(-10, -268); ctx.lineTo(0, -304); ctx.lineTo(10, -268); ctx.closePath();
+    inkFill(ctx, head, 4.5);
+    // Sweeping bearded axe head
     ctx.beginPath();
-    ctx.moveTo(6, -250);
-    ctx.quadraticCurveTo(78, -268, 92, -210);
-    ctx.quadraticCurveTo(70, -168, 8, -176);
+    ctx.moveTo(8, -258);
+    ctx.quadraticCurveTo(88, -278, 104, -214);
+    ctx.quadraticCurveTo(84, -162, 10, -174);
     ctx.closePath();
-    inkFill(ctx, T1("#c5ccd2"), 5);
-    ctx.fillStyle = "#8e979e";
-    ctx.beginPath(); ctx.moveTo(40, -236); ctx.quadraticCurveTo(70, -220, 62, -190); ctx.lineTo(46, -196); ctx.closePath(); ctx.fill();
+    inkFill(ctx, head, 5);
+    // Cel bevel edge
+    ctx.fillStyle = headLt;
+    ctx.beginPath();
+    ctx.moveTo(74, -258); ctx.quadraticCurveTo(96, -216, 74, -176);
+    ctx.lineTo(88, -184); ctx.quadraticCurveTo(104, -216, 86, -252);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = headDk;
+    ctx.beginPath();
+    ctx.moveTo(12, -250); ctx.lineTo(44, -242); ctx.lineTo(40, -184); ctx.lineTo(12, -180);
+    ctx.closePath(); ctx.fill();
+    // Rear poll hammer
+    ctx.beginPath(); ctx.rect(-34, -238, 24, 34); inkFill(ctx, headDk, 4.5);
   } else if (id === "mace") {
-    ctx.beginPath(); ctx.rect(-9, -210, 18, 270); inkFill(ctx, P1("#6b4526"), 5);
-    ctx.beginPath(); ctx.arc(0, -236, 42, 0, Math.PI * 2); inkFill(ctx, T1("#aab2b8"), 5);
-    ctx.fillStyle = "#7d868e";
-    ctx.beginPath(); ctx.arc(14, -226, 18, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#d5dbe0";
-    for (const a of [-0.8, 0, 0.8, 2.2, 3.6]) {
+    const haft = P1("#6b4526");
+    const head = T1("#aab2b8");
+    const headDk = shadeHex(head, -0.26);
+    const headLt = shadeHex(head, 0.22);
+    ctx.beginPath(); ctx.rect(-10, -216, 20, 286); inkFill(ctx, haft, 5);
+    ctx.fillStyle = shadeHex(haft, -0.24);
+    ctx.fillRect(2, -212, 6, 278);
+    // Flanged Gothic mace head
+    ctx.beginPath(); ctx.arc(0, -244, 44, 0, Math.PI * 2); inkFill(ctx, head, 5);
+    ctx.fillStyle = headDk;
+    ctx.beginPath(); ctx.arc(12, -236, 24, 0, Math.PI * 2); ctx.fill();
+    for (const a of [-1.57, -0.78, 0, 0.78, 2.35, 3.14, 3.92]) {
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 36, -236 + Math.sin(a) * 36);
-      ctx.lineTo(Math.cos(a) * 56, -236 + Math.sin(a) * 56);
-      ctx.lineTo(Math.cos(a + 0.25) * 36, -236 + Math.sin(a + 0.25) * 36);
-      ctx.closePath(); inkFill(ctx, "#c5ccd2", 3);
+      ctx.moveTo(Math.cos(a - 0.16) * 34, -244 + Math.sin(a - 0.16) * 34);
+      ctx.lineTo(Math.cos(a) * 62, -244 + Math.sin(a) * 62);
+      ctx.lineTo(Math.cos(a + 0.16) * 34, -244 + Math.sin(a + 0.16) * 34);
+      ctx.closePath();
+      inkFill(ctx, a < 0 ? headLt : head, 3.5);
     }
+    ctx.beginPath(); ctx.rect(-16, -206, 32, 16); inkFill(ctx, headDk, 4);
   } else if (id === "halberd") {
-    ctx.beginPath(); ctx.rect(-8, -330, 16, 400); inkFill(ctx, P1("#7a5230"), 5);
+    const haft = P1("#7a5230");
+    const head = T1("#d5dbe0");
+    const headDk = shadeHex(head, -0.24);
+    ctx.beginPath(); ctx.rect(-9, -326, 18, 404); inkFill(ctx, haft, 5);
+    // Spear tip
     ctx.beginPath();
-    ctx.moveTo(0, -400); ctx.lineTo(16, -330); ctx.lineTo(-16, -330); ctx.closePath();
-    inkFill(ctx, T1("#d5dbe0"), 5);
+    ctx.moveTo(0, -408); ctx.lineTo(18, -326); ctx.lineTo(-18, -326); ctx.closePath();
+    inkFill(ctx, head, 5);
+    // Broad axe blade
     ctx.beginPath();
-    ctx.moveTo(8, -326);
-    ctx.quadraticCurveTo(86, -310, 70, -250);
-    ctx.quadraticCurveTo(36, -262, 8, -250);
+    ctx.moveTo(9, -322);
+    ctx.quadraticCurveTo(92, -308, 76, -242);
+    ctx.quadraticCurveTo(38, -258, 9, -244);
     ctx.closePath();
-    inkFill(ctx, T1("#c5ccd2"), 5);
+    inkFill(ctx, head, 5);
+    ctx.fillStyle = headDk;
+    ctx.beginPath(); ctx.moveTo(12, -314); ctx.lineTo(40, -304); ctx.lineTo(36, -256); ctx.lineTo(12, -250); ctx.closePath(); ctx.fill();
+    // Rear armor fluke
     ctx.beginPath();
-    ctx.moveTo(-8, -318); ctx.lineTo(-48, -300); ctx.lineTo(-8, -276); ctx.closePath();
-    inkFill(ctx, T1("#b7c0c6"), 4);
+    ctx.moveTo(-9, -314); ctx.lineTo(-56, -296); ctx.lineTo(-9, -270); ctx.closePath();
+    inkFill(ctx, headDk, 4.5);
   } else if (id === "knives") {
+    const steel = P1("#d5dbe0");
+    const wrap = T1("#6b4526");
     ctx.beginPath();
-    ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.lineTo(7, -120); ctx.lineTo(0, -156); ctx.lineTo(-7, -120);
-    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
-    ctx.beginPath(); ctx.rect(-12, 8, 24, 46); inkFill(ctx, T1("#6b4526"), 4);
+    ctx.moveTo(-12, 8); ctx.lineTo(12, 8); ctx.lineTo(10, -118); ctx.lineTo(0, -166); ctx.lineTo(-10, -118);
+    ctx.closePath();
+    inkFill(ctx, steel, 5);
+    ctx.fillStyle = shadeHex(steel, -0.22);
+    ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(10, 6); ctx.lineTo(8, -116); ctx.lineTo(0, -158); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.rect(-13, 6, 26, 52); inkFill(ctx, wrap, 4.5);
+    // Cord wrap grooves
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    for (let y = 16; y <= 48; y += 10) { ctx.beginPath(); ctx.moveTo(-13, y); ctx.lineTo(13, y); ctx.stroke(); }
   } else if (id === "throwaxe") {
-    ctx.beginPath(); ctx.rect(-8, -150, 16, 190); inkFill(ctx, P1("#7a5230"), 5);
+    const haft = P1("#7a5230");
+    const head = T1("#c5ccd2");
+    ctx.beginPath(); ctx.rect(-9, -154, 18, 206); inkFill(ctx, haft, 5);
     ctx.beginPath();
-    ctx.moveTo(6, -150); ctx.quadraticCurveTo(64, -164, 72, -116); ctx.quadraticCurveTo(48, -86, 6, -96);
-    ctx.closePath(); inkFill(ctx, T1("#c5ccd2"), 5);
+    ctx.moveTo(8, -154); ctx.quadraticCurveTo(70, -170, 78, -114); ctx.quadraticCurveTo(50, -82, 8, -94);
+    ctx.closePath();
+    inkFill(ctx, head, 5);
+    ctx.fillStyle = shadeHex(head, -0.24);
+    ctx.beginPath(); ctx.moveTo(10, -148); ctx.lineTo(36, -140); ctx.lineTo(32, -98); ctx.lineTo(10, -98); ctx.closePath(); ctx.fill();
   } else if (id === "dagger") {
+    const bladeCol = P1("#d5dbe0");
+    const trimCol = T1("#c9a24a");
     ctx.beginPath();
-    ctx.moveTo(-13, -16); ctx.lineTo(13, -16); ctx.lineTo(9, -150); ctx.lineTo(0, -196); ctx.lineTo(-9, -150);
-    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
-    ctx.beginPath(); ctx.rect(-40, -20, 80, 14); inkFill(ctx, T1("#c9a24a"), 4);
-    ctx.beginPath(); ctx.rect(-11, -6, 22, 58); inkFill(ctx, T1("#5e3c22"), 4);
-    ctx.beginPath(); ctx.arc(0, 58, 12, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 4);
+    ctx.moveTo(-15, -18); ctx.lineTo(15, -18); ctx.lineTo(11, -158); ctx.lineTo(0, -210); ctx.lineTo(-11, -158);
+    ctx.closePath();
+    inkFill(ctx, bladeCol, 5);
+    ctx.fillStyle = shadeHex(bladeCol, -0.22);
+    ctx.beginPath(); ctx.moveTo(0, -20); ctx.lineTo(13, -20); ctx.lineTo(9, -156); ctx.lineTo(0, -204); ctx.closePath(); ctx.fill();
+    // Swept crossguard
+    ctx.beginPath();
+    ctx.moveTo(-46, -14); ctx.quadraticCurveTo(0, -28, 46, -14);
+    ctx.lineTo(42, -2); ctx.quadraticCurveTo(0, -12, -42, -2); ctx.closePath();
+    inkFill(ctx, trimCol, 4.5);
+    ctx.beginPath(); ctx.rect(-11, -6, 22, 62); inkFill(ctx, "#52321b", 4);
+    ctx.beginPath(); ctx.arc(0, 62, 13, 0, Math.PI * 2); inkFill(ctx, trimCol, 4);
   } else if (id === "staff") {
-    ctx.beginPath(); ctx.rect(-10, -330, 20, 400); inkFill(ctx, P1("#7a5230"), 5);
-    ctx.beginPath(); ctx.rect(-14, -250, 28, 16); inkFill(ctx, T1("#c9a24a"), 4);
-    ctx.beginPath(); ctx.arc(0, -346, 26, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 5);
+    const wood = P1("#7a5230");
+    const trimCol = T1("#c9a24a");
+    ctx.beginPath(); ctx.rect(-11, -330, 22, 408); inkFill(ctx, wood, 5);
+    ctx.fillStyle = shadeHex(wood, -0.24); ctx.fillRect(2, -326, 7, 400);
+    ctx.beginPath(); ctx.rect(-16, -252, 32, 18); inkFill(ctx, trimCol, 4);
+    ctx.beginPath(); ctx.arc(0, -348, 28, 0, Math.PI * 2); inkFill(ctx, trimCol, 5);
+    ctx.fillStyle = shadeHex(trimCol, -0.24);
+    ctx.beginPath(); ctx.arc(8, -342, 14, 0, Math.PI * 2); ctx.fill();
   } else {
-    // sword
+    // Sword (and spellsword)
+    const bladeCol = P1("#d5dbe0");
+    const trimCol = T1("#c9a24a");
     ctx.beginPath();
-    ctx.moveTo(-16, -20); ctx.lineTo(16, -20); ctx.lineTo(12, -250); ctx.lineTo(0, -292); ctx.lineTo(-12, -250);
-    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
-    ctx.fillStyle = "#9aa3aa";
-    ctx.beginPath(); ctx.moveTo(2, -28); ctx.lineTo(8, -240); ctx.lineTo(2, -250); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.rect(-52, -24, 104, 16); inkFill(ctx, T1("#c9a24a"), 4);
-    ctx.beginPath(); ctx.rect(-12, -8, 24, 62); inkFill(ctx, T1("#5e3c22"), 4);
-    ctx.beginPath(); ctx.arc(0, 62, 14, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 4);
+    ctx.moveTo(-18, -22); ctx.lineTo(18, -22); ctx.lineTo(14, -256); ctx.lineTo(0, -304); ctx.lineTo(-14, -256);
+    ctx.closePath();
+    inkFill(ctx, bladeCol, 5);
+    // Two-tone blade bevel + fuller
+    ctx.fillStyle = shadeHex(bladeCol, -0.22);
+    ctx.beginPath();
+    ctx.moveTo(0, -24); ctx.lineTo(16, -24); ctx.lineTo(12, -254); ctx.lineTo(0, -298);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.moveTo(0, -36); ctx.lineTo(0, -210); ctx.stroke();
+    // Sculpted crossguard
+    ctx.beginPath();
+    ctx.moveTo(-58, -26); ctx.lineTo(58, -26); ctx.lineTo(50, -8); ctx.lineTo(-50, -8); ctx.closePath();
+    inkFill(ctx, trimCol, 4.5);
+    // Ribbed leather grip
+    ctx.beginPath(); ctx.rect(-12, -8, 24, 68); inkFill(ctx, "#52321b", 4.5);
+    // Faceted pommel
+    ctx.beginPath();
+    ctx.moveTo(0, 56); ctx.lineTo(16, 68); ctx.lineTo(0, 82); ctx.lineTo(-16, 68); ctx.closePath();
+    inkFill(ctx, trimCol, 4);
   }
 }
 
-function bow(ctx, pull) {
+function drawBowWeapon(ctx, pull) {
   const cc = WC && WC.bow;
   const P1 = (d) => (cc && cc.primary) || d;
   const T1 = (d) => (cc && cc.trim) || d;
-  ctx.strokeStyle = INK; ctx.lineWidth = 16; ctx.lineCap = "round";
-  ctx.beginPath(); ctx.arc(-10, 0, 150, -1.15, 1.15); ctx.stroke();
-  ctx.strokeStyle = P1("#8a5a30"); ctx.lineWidth = 10;
-  ctx.beginPath(); ctx.arc(-10, 0, 150, -1.15, 1.15); ctx.stroke();
-  if (cc) {
-    ctx.strokeStyle = T1("#5e3c22"); ctx.lineWidth = 12;
-    ctx.beginPath(); ctx.arc(-10, 0, 150, -0.2, 0.2); ctx.stroke();
-    for (const an of [-1.0, 1.0]) { ctx.beginPath(); ctx.arc(-10, 0, 150, an - 0.06, an + 0.06); ctx.stroke(); }
+  const wood = P1("#8a5a30");
+  const trimCol = T1("#5e3c22");
+
+  // Bow limbs (recurve)
+  ctx.strokeStyle = INK; ctx.lineWidth = 20; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.arc(-14, 0, 156, -1.16, 1.16); ctx.stroke();
+  ctx.strokeStyle = wood; ctx.lineWidth = 12;
+  ctx.beginPath(); ctx.arc(-14, 0, 156, -1.16, 1.16); ctx.stroke();
+
+  // Trim riser & horn tips
+  ctx.strokeStyle = trimCol; ctx.lineWidth = 14;
+  ctx.beginPath(); ctx.arc(-14, 0, 156, -0.22, 0.22); ctx.stroke();
+  for (const an of [-1.06, 1.06]) {
+    ctx.beginPath(); ctx.arc(-14, 0, 156, an - 0.08, an + 0.08); ctx.stroke();
   }
-  const tipX = -10 + Math.cos(1.15) * 150;
-  const topY = -Math.sin(1.15) * 150;
+
+  // Bowstring
+  const tipX = -14 + Math.cos(1.16) * 156;
+  const topY = -Math.sin(1.16) * 156;
+  ctx.strokeStyle = INK; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(tipX, topY); ctx.lineTo(tipX - pull, 0); ctx.lineTo(tipX, -topY); ctx.stroke();
   ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(tipX, topY);
-  ctx.lineTo(tipX - pull, 0);
-  ctx.lineTo(tipX, -topY);
-  ctx.stroke();
-  if (pull > 8) {
-    ctx.strokeStyle = INK; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(tipX - pull, 0); ctx.lineTo(tipX + 70, 0); ctx.stroke();
-    ctx.strokeStyle = "#b08a50"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(tipX - pull, 0); ctx.lineTo(tipX + 70, 0); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(tipX + 70, 0); ctx.lineTo(tipX + 54, -8); ctx.lineTo(tipX + 54, 8); ctx.closePath();
-    inkFill(ctx, "#c5ccd2", 3);
+  ctx.beginPath(); ctx.moveTo(tipX, topY); ctx.lineTo(tipX - pull, 0); ctx.lineTo(tipX, -topY); ctx.stroke();
+
+  // Nocked arrow
+  if (pull >= 4) {
+    const ax0 = tipX - pull;
+    const ax1 = ax0 + 148;
+    ctx.strokeStyle = INK; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(ax0, 0); ctx.lineTo(ax1, 0); ctx.stroke();
+    ctx.strokeStyle = "#b08a50"; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(ax0, 0); ctx.lineTo(ax1, 0); ctx.stroke();
+    // Fletching
+    ctx.beginPath();
+    ctx.moveTo(ax0 + 4, 0); ctx.lineTo(ax0 - 12, -10); ctx.lineTo(ax0 + 18, -8); ctx.lineTo(ax0 + 24, 0);
+    ctx.lineTo(ax0 + 18, 8); ctx.lineTo(ax0 - 12, 10); ctx.closePath();
+    inkFill(ctx, "#c84032", 3);
+    // Broadhead steel tip
+    ctx.beginPath(); ctx.moveTo(ax1 + 12, 0); ctx.lineTo(ax1 - 12, -10); ctx.lineTo(ax1 - 6, 0); ctx.lineTo(ax1 - 12, 10); ctx.closePath();
+    inkFill(ctx, "#d5dbe0", 3.5);
   }
 }
 
-function crossbow(ctx, recoil) {
+function drawCrossbowWeapon(ctx, recoil, loaded) {
   const cc = WC && WC.crossbow;
   const P1 = (d) => (cc && cc.primary) || d;
   const T1 = (d) => (cc && cc.trim) || d;
+  const stock = P1("#7a5230");
+  const trimCol = T1("#5e3c22");
+
   ctx.save();
   ctx.translate(0, recoil);
-  ctx.beginPath(); ctx.rect(-16, -30, 32, 190); inkFill(ctx, P1("#7a5230"), 5);
-  // gilded bands on the stock
-  if (cc) { ctx.fillStyle = T1("#5e3c22"); ctx.fillRect(-16, 20, 32, 10); ctx.fillRect(-16, 70, 32, 10); }
-  ctx.beginPath(); ctx.rect(-22, 120, 44, 70); inkFill(ctx, cc ? T1("#5e3c22") : "#5e3c22", 5);
-  ctx.strokeStyle = INK; ctx.lineWidth = 16;
-  ctx.beginPath(); ctx.moveTo(-120, -30); ctx.quadraticCurveTo(0, -78, 120, -30); ctx.stroke();
-  ctx.strokeStyle = T1("#6b4526"); ctx.lineWidth = 9;
-  ctx.beginPath(); ctx.moveTo(-120, -30); ctx.quadraticCurveTo(0, -78, 120, -30); ctx.stroke();
-  ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(-116, -30); ctx.lineTo(0, -8); ctx.lineTo(116, -30); ctx.stroke();
-  ctx.beginPath(); ctx.rect(-4, -70, 8, 70); inkFill(ctx, "#c5ccd2", 3);
+  // Tiller stock
+  ctx.beginPath(); ctx.rect(-18, -36, 36, 200); inkFill(ctx, stock, 5);
+  ctx.fillStyle = shadeHex(stock, -0.24); ctx.fillRect(4, -32, 10, 192);
+  // Trim bands
+  ctx.fillStyle = trimCol;
+  ctx.fillRect(-18, 16, 36, 12);
+  ctx.fillRect(-18, 72, 36, 12);
+  ctx.beginPath(); ctx.rect(-24, 124, 48, 74); inkFill(ctx, trimCol, 5);
+  // Curved steel prod
+  ctx.strokeStyle = INK; ctx.lineWidth = 20;
+  ctx.beginPath(); ctx.moveTo(-130, -28); ctx.quadraticCurveTo(0, -86, 130, -28); ctx.stroke();
+  ctx.strokeStyle = trimCol; ctx.lineWidth = 11;
+  ctx.beginPath(); ctx.moveTo(-130, -28); ctx.quadraticCurveTo(0, -86, 130, -28); ctx.stroke();
+  // String
+  const strY = loaded ? 18 : -16;
+  ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(-124, -28); ctx.lineTo(0, strY); ctx.lineTo(124, -28); ctx.stroke();
+  // Quarrel bolt
+  if (loaded) {
+    ctx.beginPath(); ctx.rect(-5, -82, 10, 102); inkFill(ctx, "#b08a50", 3.5);
+    ctx.beginPath(); ctx.moveTo(0, -104); ctx.lineTo(11, -78); ctx.lineTo(-11, -78); ctx.closePath();
+    inkFill(ctx, "#d5dbe0", 3.5);
+  }
   ctx.restore();
 }
 
-function sigil(ctx, x, y, r, color, t) {
+// ---- SPELL COMIC FX (animate cleanly off the static hand signs) ----
+
+function drawComicSigil(ctx, x, y, r, color, t) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(t * 1.4);
@@ -216,125 +935,344 @@ function sigil(ctx, x, y, r, color, t) {
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
-    const px = Math.cos(a) * r * 0.7, py = Math.sin(a) * r * 0.7;
+    const px = Math.cos(a) * r * 0.72, py = Math.sin(a) * r * 0.72;
     if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
   }
-  ctx.closePath(); ctx.stroke();
+  ctx.closePath();
+  ctx.stroke();
   ctx.restore();
 }
 
-function boltLine(ctx, pts, color, lw) {
-  ctx.lineJoin = "round"; ctx.lineCap = "round";
-  ctx.strokeStyle = INK; ctx.lineWidth = lw + 5;
-  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
-  ctx.strokeStyle = color; ctx.lineWidth = lw;
-  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke();
+function drawSpellFx(ctx, id, stage, t, anchors) {
+  const active = stage >= 0;
+  const wob = Math.sin(t * 28) * 7;
+
+  if (id === "lightning") {
+    const [ix, iy] = anchors.indexTip;
+    const [px, py] = anchors.pinkyTip;
+    const mx = (ix + px) / 2, my = (iy + py) / 2;
+    // Always crackle between index & pinky horns!
+    boltLine(ctx, [
+      [ix, iy],
+      [mx - 14, my - 10 + wob],
+      [mx + 12, my + 6 - wob],
+      [px, py],
+    ], "#f6dc46", active ? 7 : 4.5);
+    if (active) {
+      // Jagged lightning blasts shooting out of both raised fingers
+      const reach = stage === 0 ? 75 : stage === 1 ? 155 : 120;
+      boltLine(ctx, [
+        [ix, iy],
+        [ix - 18, iy - reach * 0.35],
+        [ix + 8, iy - reach * 0.62],
+        [ix - 24, iy - reach],
+      ], "#fff18a", stage === 1 ? 9 : 6);
+      boltLine(ctx, [
+        [px, py],
+        [px + 22, py - reach * 0.38],
+        [px - 6, py - reach * 0.66],
+        [px + 28, py - reach],
+      ], "#f6dc46", stage === 1 ? 9 : 6);
+      if (stage >= 1) {
+        boltLine(ctx, [
+          [mx, my - 8],
+          [mx + 16, my - 64],
+          [mx - 12, my - 108],
+          [mx + 14, my - 168],
+        ], "#fff7b8", 8);
+      }
+    }
+    return;
+  }
+
+  if (id === "fire") {
+    const [cx, cy] = anchors.center;
+    const r = !active ? 22 : stage === 0 ? 34 : stage === 1 ? 56 : 42;
+    const launchY = stage === 2 ? -95 : stage === 1 ? -26 : 0;
+    const fy = cy + launchY;
+    // Outer cel flame
+    ctx.beginPath();
+    ctx.moveTo(cx - r, fy + r * 0.25);
+    ctx.quadraticCurveTo(cx - r * 1.15, fy - r * 0.65, cx - r * 0.32, fy - r * 0.95);
+    ctx.quadraticCurveTo(cx - r * 0.08, fy - r * 1.95 + wob * 0.5, cx + r * 0.18, fy - r * 2.15);
+    ctx.quadraticCurveTo(cx + r * 0.56, fy - r * 1.05, cx + r * 0.95, fy - r * 0.55);
+    ctx.quadraticCurveTo(cx + r * 1.1, fy + r * 0.4, cx, fy + r * 0.9);
+    ctx.closePath();
+    inkFill(ctx, "#d94e1f", 5);
+    // Mid ochre flame
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.52, fy + r * 0.25);
+    ctx.quadraticCurveTo(cx - r * 0.4, fy - r * 0.65, cx + r * 0.08, fy - r * 1.32);
+    ctx.quadraticCurveTo(cx + r * 0.55, fy - r * 0.35, cx + r * 0.45, fy + r * 0.35);
+    ctx.quadraticCurveTo(cx, fy + r * 0.6, cx - r * 0.52, fy + r * 0.25);
+    ctx.closePath();
+    ctx.fillStyle = "#f2b632";
+    ctx.fill();
+    // Matte cream hot core
+    ctx.beginPath();
+    ctx.arc(cx, fy + r * 0.1, r * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = "#fbf0c4";
+    ctx.fill();
+    // Comic spark embers when casting
+    if (active) {
+      for (const [dx, dy, sr] of [[-46, -42, 7], [48, -58, 8], [-22, -108, 6], [30, -118, 7]]) {
+        ctx.beginPath();
+        ctx.arc(cx + dx, fy + dy + wob * 0.4, sr, 0, Math.PI * 2);
+        inkFill(ctx, "#f2b632", 3);
+      }
+      if (stage === 2) {
+        boltLine(ctx, [[cx - 14, fy + 48], [cx - 24, fy + 106]], "#d94e1f", 6);
+        boltLine(ctx, [[cx + 14, fy + 46], [cx + 22, fy + 108]], "#f2b632", 5);
+      }
+    }
+    return;
+  }
+
+  if (id === "poison") {
+    const [rx, ry] = anchors.ringCenter;
+    const rise = !active ? -18 : stage === 0 ? -36 : stage === 1 ? -74 : -118;
+    const sc = !active ? 0.62 : stage === 0 ? 0.85 : 1.15;
+    // Emerald matte venom cloud billowing through & out of the OK ring
+    const puffs = [
+      [-26 * sc, rise * 0.45, 22 * sc, "#4e9e35"],
+      [18 * sc, rise * 0.6, 26 * sc, "#3b8228"],
+      [-6 * sc, rise * 0.95, 30 * sc, "#61b840"],
+      [26 * sc, rise * 1.15, 20 * sc, "#4e9e35"],
+      [-30 * sc, rise * 1.05, 18 * sc, "#8ed64e"],
+    ];
+    for (const [dx, dy, pr, col] of puffs) {
+      ctx.beginPath();
+      ctx.arc(rx + dx, ry + dy + Math.sin(t * 6 + dx) * 3, pr, 0, Math.PI * 2);
+      inkFill(ctx, col, 4.5);
+    }
+    // Dripping toxic droplets
+    if (active) {
+      for (const [dx, dy] of [[-46, 24], [38, 12], [-18, 48], [16, -98]]) {
+        const px = rx + dx, py = ry + rise * 0.4 + dy;
+        ctx.beginPath();
+        ctx.moveTo(px, py - 14);
+        ctx.quadraticCurveTo(px + 9, py + 4, px, py + 11);
+        ctx.quadraticCurveTo(px - 9, py + 4, px, py - 14);
+        inkFill(ctx, "#8ed64e", 3);
+      }
+    }
+    return;
+  }
+
+  if (id === "ice") {
+    const [cx, cy] = anchors.center;
+    const spread = !active ? 44 : stage === 0 ? 64 : stage === 1 ? 92 : 106;
+    const lift = stage === 2 ? -64 : stage === 1 ? -26 : -10;
+    // Crisp matte comic frost mist puffs & icy wind streaks around fingertips
+    const mistPuffs = active
+      ? [[-68, -68, 18], [64, -64, 16], [-18, -112, 20], [30, -108, 17]]
+      : [[-54, -60, 13], [52, -56, 12]];
+    for (const [dx, dy, mr] of mistPuffs) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy + lift + dy, mr, 0, Math.PI * 2);
+      inkFill(ctx, "#e2f5fc", 3.5);
+    }
+    // Faceted comic frost shards radiating from the open palm
+    const n = active ? 6 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI * 0.85 + (i / Math.max(1, n - 1)) * Math.PI * 0.72 + Math.sin(t * 3 + i) * 0.06;
+      const sx = cx + Math.cos(a) * spread;
+      const sy = cy + lift + Math.sin(a) * spread * 0.82;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -28); ctx.lineTo(11, -4); ctx.lineTo(0, 16); ctx.lineTo(-11, -4);
+      ctx.closePath();
+      inkFill(ctx, i % 2 ? "#c8ecf7" : "#7ec4de", 3.8);
+      ctx.restore();
+    }
+    return;
+  }
+
+  const [cx, cy] = anchors.center;
+  const lift = stage === 2 ? -42 : stage === 1 ? -18 : 0;
+
+  // Support spells (Heal, Shield, Tornado)
+  if (id === "heal" || id === "shield" || id === "tornado") {
+    const col = id === "heal" ? "#e4be52" : id === "shield" ? "#5a8fd4" : "#80b8b0";
+    if (active) drawComicSigil(ctx, cx, cy + lift, stage === 0 ? 36 : 54, col, t);
+    if (id === "heal") {
+      ctx.beginPath();
+      ctx.rect(cx - 9, cy + lift - 32, 18, 64);
+      ctx.rect(cx - 32, cy + lift - 9, 64, 18);
+      inkFill(ctx, "#f4e19c", 3.8);
+    } else if (id === "shield") {
+      ctx.beginPath();
+      ctx.moveTo(cx - 28, cy + lift - 26); ctx.lineTo(cx + 28, cy + lift - 26);
+      ctx.lineTo(cx + 22, cy + lift + 10); ctx.quadraticCurveTo(cx, cy + lift + 42, cx - 22, cy + lift + 10);
+      ctx.closePath();
+      inkFill(ctx, "#6f98cc", 4);
+    } else {
+      ctx.strokeStyle = INK; ctx.lineWidth = 6;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + lift - 28 + i * 16, 44 - i * 8, 9, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#cbe8e2"; ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + lift - 28 + i * 16, 44 - i * 8, 9, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    return;
+  }
+
+  // Bard songs (Battle Hymn, Charm Ballad, Ward Chant, Dirge of Ruin)
+  if (id === "hymn" || id === "charm" || id === "ward" || id === "dirge") {
+    const col = { hymn: "#e0b341", charm: "#d46a88", ward: "#5c8ed6", dirge: "#7d60a8" }[id];
+    const notes = active ? [[-44, -22], [38, -36], [-8, -68], [52, -8]] : [[-24, -18], [26, -30]];
+    for (let i = 0; i < notes.length; i++) {
+      const nx = cx + notes[i][0];
+      const ny = cy + lift + notes[i][1] + Math.sin(t * 5 + i) * 5;
+      ctx.beginPath(); ctx.ellipse(nx, ny, 11, 8, -0.35, 0, Math.PI * 2);
+      inkFill(ctx, col, 3.5);
+      ctx.strokeStyle = INK; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(nx + 9, ny); ctx.lineTo(nx + 9, ny - 32); ctx.lineTo(nx + 24, ny - 24); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(nx + 9, ny); ctx.lineTo(nx + 9, ny - 32); ctx.lineTo(nx + 24, ny - 24); ctx.stroke();
+    }
+    if (active) drawComicSigil(ctx, cx, cy + lift - 10, 44, col, t);
+    return;
+  }
+
+  // Necromancer summons (summon, bonearcher, wraith, boneknight)
+  const necCol = { summon: "#dfd8c0", bonearcher: "#c9a24a", wraith: "#82c8da", boneknight: "#b4bcc4" }[id] || "#dfd8c0";
+  drawComicSigil(ctx, cx, cy + lift - 16, active ? 52 : 34, necCol, t);
+  if (active) {
+    // Rising matte spectral shards (no eyes!)
+    for (const [dx, h] of [[-32, 48], [0, 66], [34, 46]]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, cy + lift - 12 - h);
+      ctx.lineTo(cx + dx + 10, cy + lift - 12);
+      ctx.lineTo(cx + dx - 10, cy + lift - 12);
+      ctx.closePath();
+      inkFill(ctx, necCol, 3.5);
+    }
+  }
 }
 
-function magicFx(ctx, element, stage, t, cx, cy) {
-  if (element === "lightning") {
-    const wob = Math.sin(t * 30) * 8;
-    boltLine(ctx, [[cx - 70, cy + 20], [cx - 40, cy - 10 + wob], [cx - 58, cy - 28], [cx - 20, cy - 60]], "#f2d23a", 6);
-    boltLine(ctx, [[cx + 70, cy + 16], [cx + 42, cy - 8 - wob], [cx + 60, cy - 30], [cx + 24, cy - 64]], "#f2d23a", 6);
-    if (stage === 0) sigil(ctx, cx, cy - 10, 46, "#f2d23a", t);
-    if (stage >= 1) {
-      boltLine(ctx, [[cx, cy], [cx + 18, cy - 70], [cx - 10, cy - 100], [cx + 16, cy - 180], [cx - 6, cy - 230]], "#f6dc55", 8);
-      boltLine(ctx, [[cx - 30, cy - 20], [cx - 70, cy - 90], [cx - 40, cy - 120], [cx - 90, cy - 190]], "#f6dc55", 6);
-      boltLine(ctx, [[cx + 30, cy - 20], [cx + 74, cy - 86], [cx + 46, cy - 118], [cx + 96, cy - 186]], "#f6dc55", 6);
+export function getSpellSign(id) {
+  if (id === "lightning") return "horns";
+  if (id === "fire") return "l-sign";
+  if (id === "poison") return "ok-sign";
+  if (id === "ice") return "open-palm";
+  if (id === "heal" || id === "shield" || id === "tornado") return "blessing";
+  if (id === "hymn" || id === "charm" || id === "ward" || id === "dirge") return "bard";
+  if (id === "summon" || id === "bonearcher" || id === "wraith" || id === "boneknight") return "claw";
+  return "open-palm";
+}
+
+function drawStaticSpellHand(ctx, id, skin, sleeve, stage, t, x, y, scale = 1, mirror = 1) {
+  const sign = getSpellSign(id);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale * mirror, scale);
+  drawGauntletForearm(ctx, skin, sleeve);
+  let anchors;
+  if (sign === "horns") anchors = drawHandHorns(ctx, skin);
+  else if (sign === "l-sign") anchors = drawHandLSign(ctx, skin);
+  else if (sign === "ok-sign") anchors = drawHandOkSign(ctx, skin);
+  else if (sign === "open-palm") anchors = drawHandOpenPalm(ctx, skin);
+  else if (sign === "blessing") anchors = drawHandBlessing(ctx, skin);
+  else if (sign === "bard") anchors = drawHandBard(ctx, skin);
+  else anchors = drawHandClaw(ctx, skin);
+  drawSpellFx(ctx, id, stage, t, anchors);
+  ctx.restore();
+}
+
+function drawMeleeSlashFx(ctx, dir, dirSign) {
+  ctx.save();
+  ctx.lineCap = "round";
+  if (dir === "overhead") {
+    // Vertical top-to-bottom comic cleave arc
+    ctx.strokeStyle = INK; ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.moveTo(270, 56); ctx.quadraticCurveTo(246, 200, 260, 355); ctx.stroke();
+    ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(270, 56); ctx.quadraticCurveTo(246, 200, 260, 355); ctx.stroke();
+  } else if (dir === "stab") {
+    // Forward comic thrust speed-lines + impact starburst
+    const cx = 250, cy = 228;
+    const rays = [[-95, -52], [95, -56], [-108, 12], [108, 16], [-72, 68], [76, 62]];
+    for (const [dx, dy] of rays) {
+      boltLine(ctx, [[cx + dx * 0.35, cy + dy * 0.35], [cx + dx, cy + dy]], "#f4ecd8", 5);
     }
-    return;
-  }
-  if (element === "fire") {
-    const r = stage === 0 ? 28 : stage === 1 ? 52 : 34;
-    const fy = stage === 2 ? cy - 120 : cy - 20;
     ctx.beginPath();
-    ctx.moveTo(cx - r, fy + r * 0.3);
-    ctx.quadraticCurveTo(cx - r * 1.2, fy - r * 0.7, cx - r * 0.3, fy - r);
-    ctx.quadraticCurveTo(cx - r * 0.1, fy - r * 2.1, cx + r * 0.2, fy - r * 2.3);
-    ctx.quadraticCurveTo(cx + r * 0.6, fy - r * 1.1, cx + r, fy - r * 0.6);
-    ctx.quadraticCurveTo(cx + r * 1.2, fy + r * 0.4, cx, fy + r);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = i % 2 === 0 ? 44 : 18;
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
     ctx.closePath();
-    inkFill(ctx, "#e0642a", 5);
-    ctx.beginPath();
-    ctx.moveTo(cx - r * 0.35, fy + r * 0.2);
-    ctx.quadraticCurveTo(cx, fy - r, cx + r * 0.15, fy - r * 1.2);
-    ctx.quadraticCurveTo(cx + r * 0.5, fy - r * 0.1, cx + r * 0.2, fy + r * 0.4);
-    ctx.closePath();
-    ctx.fillStyle = "#f0b43a"; ctx.fill();
-    if (stage === 0) sigil(ctx, cx, cy + 30, 54, "#e0642a", t);
-    if (stage === 2) {
-      boltLine(ctx, [[cx - 16, fy + 50], [cx - 28, fy + 110]], "#e0642a", 6);
-      boltLine(ctx, [[cx + 18, fy + 46], [cx + 30, fy + 116]], "#f0b43a", 6);
-    }
-    return;
-  }
-  if (element === "ice") {
-    if (stage === 0) sigil(ctx, cx, cy, 50, "#8fd0ea", t);
-    const n = stage === 0 ? 4 : 7;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + t;
-      const rad = stage === 2 ? 78 : 56;
-      const x = cx + Math.cos(a) * rad;
-      const y = cy - (stage === 2 ? 70 : 8) + Math.sin(a) * rad * 0.65;
-      ctx.beginPath();
-      ctx.moveTo(x, y - 22); ctx.lineTo(x + 10, y); ctx.lineTo(x, y + 12); ctx.lineTo(x - 10, y);
-      ctx.closePath(); inkFill(ctx, "#c5ebf6", 4);
-    }
-    ctx.strokeStyle = "#e7f6fb"; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.arc(cx - 40, cy + 24, 22, 0.2, 3.6); ctx.stroke();
-    ctx.beginPath(); ctx.arc(cx + 46, cy + 16, 18, 3.2, 6.2); ctx.stroke();
-    return;
-  }
-  if (element === "poison") {
-    if (stage === 0) sigil(ctx, cx, cy, 50, "#6fae3c", t);
-    const cy2 = stage === 2 ? cy - 90 : cy - 10;
-    for (const [dx, dy, r] of [[-28, 8, 26], [24, 0, 32], [0, -26, 24], [8, 22, 20]]) {
-      ctx.beginPath(); ctx.arc(cx + dx, cy2 + dy, r, 0, Math.PI * 2); inkFill(ctx, "#6fae3c", 5);
-    }
-    ctx.fillStyle = "#3e6e24";
-    ctx.beginPath(); ctx.arc(cx + 16, cy2 - 4, 10, 0, Math.PI * 2); ctx.fill();
-    for (const [dx, dy] of [[-52, 36], [58, 30], [-16, 58], [34, 62]]) {
-      ctx.beginPath();
-      ctx.moveTo(cx + dx, cy2 + dy - 14);
-      ctx.quadraticCurveTo(cx + dx + 10, cy2 + dy + 4, cx + dx, cy2 + dy + 12);
-      ctx.quadraticCurveTo(cx + dx - 10, cy2 + dy + 4, cx + dx, cy2 + dy - 14);
-      inkFill(ctx, "#8ccf4a", 3);
-    }
-    return;
-  }
-  const col = { heal: "#d8b04a", shield: "#4a78b8", summon: "#8a8a7a", tornado: "#9ab8b0" }[element] || "#d8b04a";
-  sigil(ctx, cx, cy - (stage === 2 ? 40 : 0), stage === 0 ? 40 : 62, col, t);
-  if (element === "heal") {
-    ctx.fillStyle = "#f3e2a0";
-    ctx.fillRect(cx - 8, cy - 36, 16, 64);
-    ctx.fillRect(cx - 32, cy - 10, 64, 16);
-    ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.strokeRect(cx - 8, cy - 36, 16, 64);
-    ctx.strokeRect(cx - 32, cy - 10, 64, 16);
-  } else if (element === "shield") {
-    ctx.beginPath();
-    ctx.moveTo(cx - 30, cy - 28); ctx.lineTo(cx + 30, cy - 28); ctx.lineTo(cx + 24, cy + 10);
-    ctx.quadraticCurveTo(cx, cy + 46, cx - 24, cy + 10); ctx.closePath();
-    inkFill(ctx, "#6f98cc", 4);
-  } else if (element === "summon") {
-    ctx.beginPath(); ctx.arc(cx, cy - 8, 26, Math.PI, 0); inkFill(ctx, "#e6e0cc", 4);
-    ctx.fillStyle = INK;
-    ctx.fillRect(cx - 14, cy - 14, 9, 9);
-    ctx.fillRect(cx + 6, cy - 14, 9, 9);
-    ctx.fillRect(cx - 16, cy + 12, 32, 12);
+    inkFill(ctx, "#f4ecd8", 4);
+  } else if (dir === "horizontal") {
+    // Wide horizontal side-to-side comic slash
+    ctx.strokeStyle = INK; ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.moveTo(58, 258); ctx.quadraticCurveTo(256, 212, 454, 262); ctx.stroke();
+    ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(58, 258); ctx.quadraticCurveTo(256, 212, 454, 262); ctx.stroke();
   } else {
-    ctx.strokeStyle = INK; ctx.lineWidth = 4;
-    for (let i = 0; i < 4; i++) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy - 30 + i * 18, 48 - i * 9, 10, 0, 0, Math.PI * 2);
-      ctx.stroke();
+    // Diagonal 45-degree comic slash
+    const x0 = dirSign < 0 ? 92 : 420;
+    const x1 = dirSign < 0 ? 420 : 92;
+    ctx.strokeStyle = INK; ctx.lineWidth = 18;
+    ctx.beginPath(); ctx.moveTo(x0, 96); ctx.quadraticCurveTo(256, 216, x1, 368); ctx.stroke();
+    ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(x0, 96); ctx.quadraticCurveTo(256, 216, x1, 368); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function getMeleePose(dir, stage, dirSign) {
+  // Idle pose (stage = -1)
+  if (stage < 0) return { x: 356, y: 392, ang: -0.34, armAng: 0.14, scale: 1 };
+
+  if (dir === "overhead") {
+    if (stage === 0) return { x: 332, y: 238, ang: -0.18, armAng: -0.12, scale: 0.96 };
+    if (stage === 1) return { x: 262, y: 356, ang: -0.02, armAng: 0.04, scale: 1.12 };
+    return { x: 254, y: 428, ang: 0.18, armAng: 0.18, scale: 1.04 };
+  }
+  if (dir === "stab") {
+    if (stage === 0) return { x: 392, y: 424, ang: -0.28, armAng: 0.24, scale: 0.9 };
+    if (stage === 1) return { x: 268, y: 356, ang: -0.22, armAng: -0.12, scale: 1.18 };
+    return { x: 336, y: 386, ang: -0.3, armAng: 0.08, scale: 1.04 };
+  }
+  if (dir === "horizontal") {
+    const s = dirSign < 0 ? -1 : 1;
+    if (s > 0) {
+      if (stage === 0) return { x: 424, y: 350, ang: 0.86, armAng: 0.42, scale: 0.98 };
+      if (stage === 1) return { x: 198, y: 332, ang: -1.42, armAng: -0.42, scale: 1.08 };
+      return { x: 146, y: 376, ang: -1.78, armAng: -0.58, scale: 1 };
+    } else {
+      if (stage === 0) return { x: 112, y: 350, ang: -0.96, armAng: -0.46, scale: 0.98 };
+      if (stage === 1) return { x: 326, y: 332, ang: 1.36, armAng: 0.42, scale: 1.08 };
+      return { x: 386, y: 376, ang: 1.72, armAng: 0.56, scale: 1 };
     }
+  }
+  // diagonal
+  const s = dirSign < 0 ? -1 : 1;
+  if (s > 0) {
+    if (stage === 0) return { x: 416, y: 248, ang: 0.62, armAng: 0.3, scale: 0.98 };
+    if (stage === 1) return { x: 212, y: 344, ang: -0.96, armAng: -0.34, scale: 1.1 };
+    return { x: 158, y: 418, ang: -1.32, armAng: -0.48, scale: 1 };
+  } else {
+    if (stage === 0) return { x: 120, y: 248, ang: -0.68, armAng: -0.32, scale: 0.98 };
+    if (stage === 1) return { x: 312, y: 344, ang: 0.92, armAng: 0.32, scale: 1.1 };
+    return { x: 368, y: 418, ang: 1.28, armAng: 0.46, scale: 1 };
   }
 }
 
 /**
- * Draw the first-person foreground.
- * opts: { stance, id, t, attack (0..1 or null), walking, skin, sleeve }
+ * Draw the illustrated first-person foreground.
+ * opts: { stance, id, magicId, t, attack (0..1 or null), walking, skin, sleeve, colors, dir, dirSign }
  */
 export function drawFirstPerson(ctx, opts) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
@@ -347,79 +1285,154 @@ export function drawFirstPerson(ctx, opts) {
   const sleeve = opts.sleeve || "#3e6b45";
   const attack = opts.attack;
   const stage = attack == null ? -1 : attack < 0.34 ? 0 : attack < 0.68 ? 1 : 2;
-  const sway = Math.sin(t * 1.7) * 6;
-  const bob = opts.walking ? Math.sin(t * 9) * 10 : Math.sin(t * 2.1) * 3;
+  const dir = opts.dir || "overhead";
+  const dirSign = opts.dirSign == null ? 1 : opts.dirSign;
+
+  // Static spell hand signs: minimal sway/bob so the sign stays rock-steady and readable.
+  const isSpell = stance === "magic" || stance === "support" || stance === "heal";
+  const sway = isSpell ? Math.sin(t * 1.4) * 2.5 : Math.sin(t * 1.7) * 5;
+  const bob = isSpell
+    ? (opts.walking ? Math.sin(t * 8) * 4 : Math.sin(t * 1.9) * 1.5)
+    : (opts.walking ? Math.sin(t * 9) * 9 : Math.sin(t * 2.1) * 3);
 
   ctx.save();
   ctx.translate(sway, bob);
 
-  if (stance === "magic" || stance === "support" || stance === "spellsword" && false) {
-    const lift = stage === 1 ? -36 : stage === 2 ? -58 : stage === 0 ? -10 : 0;
-    forearm(ctx, 150, 390 + lift, -0.35, skin, sleeve);
-    forearm(ctx, 370, 390 + lift, 0.35, skin, sleeve);
-    if (stage >= 0) magicFx(ctx, id, stage, t, 260, 250 + lift);
-    else {
-      // idle: faint ready sigil
-      ctx.globalAlpha = 0.0;
-      ctx.globalAlpha = 1;
+  // ---- STATIC SPELL HAND SIGNS ----
+  if (isSpell) {
+    drawStaticSpellHand(ctx, id, skin, sleeve, stage, t, 286, 376, 1.0, 1);
+    ctx.restore();
+    return;
+  }
+
+  // ---- RANGED: BOW ----
+  if (stance === "ranged" && id === "bow") {
+    const pull = stage === 0 ? 52 : stage === 1 ? 10 : stage === 2 ? 0 : 18;
+    // Left arm gripping the bow riser
+    ctx.save();
+    ctx.translate(194, 344);
+    ctx.rotate(-0.18);
+    drawGauntletForearm(ctx, skin, sleeve);
+    ctx.restore();
+    // Bow
+    ctx.save();
+    ctx.translate(232, 246);
+    drawBowWeapon(ctx, pull);
+    ctx.restore();
+    // Left gripping hand over bow riser
+    ctx.save();
+    ctx.translate(194, 344);
+    ctx.rotate(-0.18);
+    drawWeaponGripHand(ctx, skin);
+    ctx.restore();
+    // Right drawing arm + hand pulling bowstring
+    const drawX = 356 - pull * 0.6;
+    const drawY = 304 + (stage === 1 ? 16 : 0);
+    ctx.save();
+    ctx.translate(drawX, drawY);
+    ctx.rotate(0.46);
+    drawGauntletForearm(ctx, skin, sleeve);
+    drawWeaponGripHand(ctx, skin);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // ---- RANGED: CROSSBOW ----
+  if (stance === "ranged" && id === "crossbow") {
+    const recoil = stage === 1 ? 22 : stage === 2 ? 8 : 0;
+    const loaded = stage !== 1 && stage !== 2;
+    ctx.save();
+    ctx.translate(264, 244);
+    drawCrossbowWeapon(ctx, recoil, loaded);
+    ctx.restore();
+    // Left support hand cradling fore-stock
+    ctx.save();
+    ctx.translate(200, 418 + recoil * 0.5);
+    ctx.rotate(-0.34);
+    drawGauntletForearm(ctx, skin, sleeve);
+    drawWeaponGripHand(ctx, skin);
+    ctx.restore();
+    // Right trigger hand
+    ctx.save();
+    ctx.translate(332, 434 + recoil * 0.6);
+    ctx.rotate(0.28);
+    drawGauntletForearm(ctx, skin, sleeve);
+    drawWeaponGripHand(ctx, skin);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  // ---- RANGED: THROWING KNIVES & THROWING AXES (3-frame boom-boom throw) ----
+  if (stance === "ranged") {
+    const weaponId = id === "throwaxe" ? "throwaxe" : "knives";
+    const pose = stage < 0
+      ? { x: 356, y: 396, ang: -0.22, armAng: 0.16, flyY: 0 }
+      : stage === 0
+      ? { x: 404, y: 332, ang: 0.68, armAng: 0.42, flyY: 0 }
+      : stage === 1
+      ? { x: 294, y: 306, ang: -0.82, armAng: -0.24, flyY: -72 }
+      : { x: 266, y: 382, ang: -1.1, armAng: -0.36, flyY: -190 };
+
+    if (stage < 2) {
+      ctx.save();
+      ctx.translate(pose.x, pose.y + pose.flyY);
+      ctx.rotate(pose.ang);
+      drawBladeWeapon(ctx, weaponId);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(pose.x + 6, pose.y + 8);
+    ctx.rotate(pose.armAng);
+    drawGauntletForearm(ctx, skin, sleeve);
+    if (stage <= 0) drawWeaponGripHand(ctx, skin);
+    else drawHandOpenPalm(ctx, skin); // open release hand on throw!
+    ctx.restore();
+    if (stage === 1) {
+      boltLine(ctx, [[320, 270], [276, 178]], "#f4ecd8", 6);
+      boltLine(ctx, [[294, 286], [250, 194]], "#f4ecd8", 5);
     }
     ctx.restore();
     return;
   }
 
-  if (stance === "ranged" && id === "bow") {
-    const pull = stage === 0 ? 46 : stage === 1 ? 8 : 0;
-    ctx.save();
-    ctx.translate(280, 250);
-    bow(ctx, pull);
-    ctx.restore();
-    forearm(ctx, 230, 340, -0.15, skin, sleeve);
-    forearm(ctx, 340 - pull * 0.4, 330, 0.4, skin, sleeve);
-    ctx.restore();
-    return;
-  }
-  if (stance === "ranged" && id === "crossbow") {
-    const recoil = stage === 1 ? 18 : 0;
-    ctx.save();
-    ctx.translate(270, 230 + recoil);
-    crossbow(ctx, 0);
-    ctx.restore();
-    forearm(ctx, 210, 430, -0.3, skin, sleeve);
-    forearm(ctx, 340, 440, 0.25, skin, sleeve);
-    ctx.restore();
-    return;
-  }
-  if (stance === "ranged") {
-    const cock = stage === 0 ? -0.7 : stage >= 1 ? 0.8 : -0.15;
-    const fly = stage === 2 ? -80 : 0;
-    ctx.save();
-    ctx.translate(340, 390 + fly);
-    ctx.rotate(cock);
-    blade(ctx, id === "throwaxe" ? "throwaxe" : "knives");
-    ctx.restore();
-    forearm(ctx, 340, 420 - (stage === 0 ? 20 : 0), 0.15 + cock * 0.2, skin, sleeve);
-    ctx.restore();
-    return;
+  // ---- SPELLSWORD: Left hand flashes elemental spell sign + Right hand swings sword ----
+  if (stance === "spellsword") {
+    const magicId = opts.magicId || "fire";
+    drawStaticSpellHand(ctx, magicId, skin, sleeve, stage, t, 134, 404, 0.78, -1);
   }
 
-  // melee
-  let ang = -0.55;
-  let ox = 340, oy = 300;
-  if (stage === 0) { ang = -1.15; ox = 390; oy = 280; }
-  if (stage === 1) { ang = 0.85; ox = 250; oy = 250; }
-  if (stage === 2) { ang = 1.35; ox = 190; oy = 310; }
-  if (id === "halberd" && stage === 1) ang = 0.15; // thrust
+  // ---- MELEE (Sword, Axe, Mace, Halberd, Dagger, Spellsword, Staff preview) ----
+  const meleeId = stance === "spellsword" ? (opts.meleeId || "sword") : id;
+  const pose = getMeleePose(dir, stage, dirSign);
+
+  // Forearm behind weapon
   ctx.save();
-  ctx.translate(ox, oy + 118);
-  ctx.rotate(ang);
-  blade(ctx, id);
+  ctx.translate(pose.x, pose.y);
+  ctx.scale(pose.scale, pose.scale);
+  ctx.save();
+  ctx.rotate(pose.armAng);
+  drawGauntletForearm(ctx, skin, sleeve);
   ctx.restore();
-  forearm(ctx, ox + 10, oy + 120, ang * 0.25 + 0.15, skin, sleeve);
+
+  // Weapon held in fist
+  ctx.save();
+  ctx.rotate(pose.ang);
+  drawBladeWeapon(ctx, meleeId);
+  ctx.restore();
+
+  // Wrapped fingers gripping the weapon handle
+  ctx.save();
+  ctx.rotate(pose.armAng);
+  drawWeaponGripHand(ctx, skin);
+  ctx.restore();
+  ctx.restore();
+
+  // Directional comic slash / thrust smear on strike frame (stage === 1)
   if (stage === 1) {
-    ctx.strokeStyle = "#f4ecd8"; ctx.lineWidth = 10;
-    ctx.beginPath(); ctx.arc(250, 230, 150, -2.2, -0.4); ctx.stroke();
-    ctx.strokeStyle = INK; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(250, 230, 160, -2.1, -0.5); ctx.stroke();
+    drawMeleeSlashFx(ctx, dir, dirSign);
   }
+
   ctx.restore();
 }
