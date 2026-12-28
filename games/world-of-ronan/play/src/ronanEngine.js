@@ -39,6 +39,54 @@ function interiorLook(npc, type, profile, house) {
   return { ...look, outfit };
 }
 
+
+// Hand-painted pitched shingle roofs (classic gables) laid over each building footprint.
+function pitchedRoofGeometry(w, d, eaveY, rise, over) {
+  const pos = [], uv = [];
+  const x0 = -over, x1 = w + over, z0 = -over, z1 = d + over;
+  const tri = (a, b, c, ua, ub, uc) => { pos.push(...a, ...b, ...c); uv.push(...ua, ...ub, ...uc); };
+  const alongX = w >= d; // ridge runs along the longer side
+  if (alongX) {
+    const zm = d / 2, yr = eaveY + rise;
+    // south slope
+    tri([x0, eaveY, z1], [x1, eaveY, z1], [x1, yr, zm], [0, 0], [w / 2, 0], [w / 2, 1]);
+    tri([x0, eaveY, z1], [x1, yr, zm], [x0, yr, zm], [0, 0], [w / 2, 1], [0, 1]);
+    // north slope
+    tri([x1, eaveY, z0], [x0, eaveY, z0], [x0, yr, zm], [0, 0], [w / 2, 0], [w / 2, 1]);
+    tri([x1, eaveY, z0], [x0, yr, zm], [x1, yr, zm], [0, 0], [w / 2, 1], [0, 1]);
+  } else {
+    const xm = w / 2, yr = eaveY + rise;
+    tri([x0, eaveY, z0], [x0, eaveY, z1], [xm, yr, z1], [0, 0], [d / 2, 0], [d / 2, 1]);
+    tri([x0, eaveY, z0], [xm, yr, z1], [xm, yr, z0], [0, 0], [d / 2, 1], [0, 1]);
+    tri([x1, eaveY, z1], [x1, eaveY, z0], [xm, yr, z0], [0, 0], [d / 2, 0], [d / 2, 1]);
+    tri([x1, eaveY, z1], [xm, yr, z0], [xm, yr, z1], [0, 0], [d / 2, 1], [0, 1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+function gableEndGeometry(w, d, eaveY, rise) {
+  const pos = [], uv = [];
+  const tri = (a, b, c) => { pos.push(...a, ...b, ...c); uv.push(0, 0, 1, 0, 0.5, 1); };
+  if (w >= d) {
+    const zm = d / 2, yr = eaveY + rise;
+    tri([0, eaveY, d], [0, eaveY, 0], [0, yr, zm]);
+    tri([w, eaveY, 0], [w, eaveY, d], [w, yr, zm]);
+  } else {
+    const xm = w / 2, yr = eaveY + rise;
+    tri([0, eaveY, 0], [w, eaveY, 0], [xm, yr, 0]);
+    tri([w, eaveY, d], [0, eaveY, d], [xm, yr, d]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
 export const ronanMethods = {
   // ------------------------------------------------------------ setup
   initRonan() {
@@ -384,7 +432,44 @@ export const ronanMethods = {
       m.position.set(dcr.x, 1.9, dcr.z);
       g.add(m);
     }
-    g.add(new THREE.AmbientLight(0xffffff, it.type === "shadow" ? 0.35 : 0.6));
+    // Exposed timber ceiling beams and hanging lanterns (warm tavern/shop interiors).
+    if (it.type !== "shadow") {
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(it.W, it.D), new THREE.MeshLambertMaterial({ map: this.textures.timber, color: 0x8a6a4a, side: THREE.DoubleSide }));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.set(it.W / 2, wallH, it.D / 2);
+      g.add(ceil);
+      const beamMat = new THREE.MeshLambertMaterial({ map: this.textures.timber, color: 0x6a4a30 });
+      for (let z = 1.5; z < it.D - 0.5; z += 2.5) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(it.W - 2, 0.28, 0.3), beamMat);
+        beam.position.set(it.W / 2, wallH - 0.16, z);
+        g.add(beam);
+      }
+      for (let x = 2; x < it.W - 1; x += 3.5) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, it.D - 2), beamMat);
+        beam.position.set(x, wallH - 0.4, it.D / 2);
+        g.add(beam);
+      }
+      // hanging lanterns
+      const iron = new THREE.MeshLambertMaterial({ color: 0x2a2420 });
+      const glow = new THREE.MeshBasicMaterial({ color: 0xf2c25a });
+      const spots = [[it.W * 0.3, it.D * 0.35], [it.W * 0.7, it.D * 0.6]];
+      for (const [lx, lz] of spots) {
+        const chain = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.04), iron);
+        chain.position.set(lx, wallH - 0.3, lz);
+        g.add(chain);
+        const cage = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.34), iron);
+        cage.position.set(lx, wallH - 0.75, lz);
+        g.add(cage);
+        const flame = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), glow);
+        flame.position.set(lx, wallH - 0.75, lz);
+        g.add(flame);
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.18, 4), iron);
+        cap.position.set(lx, wallH - 0.47, lz);
+        cap.rotation.y = Math.PI / 4;
+        g.add(cap);
+      }
+    }
+    g.add(new THREE.AmbientLight(0xffe2b8, it.type === "shadow" ? 0.35 : 0.62));
     for (const l of it.lights) {
       const pl = new THREE.PointLight(l.color, 1.6, 12, 1.4);
       pl.position.set(l.x, 2.3, l.z);
@@ -626,12 +711,82 @@ export const ronanMethods = {
   },
 
   // ------------------------------------------------------------ per-frame
+
+  updatePitchedRoofs() {
+    if (!this.openWorld) return;
+    if (!this._roofMat) {
+      const rt = this.textures.roof.clone();
+      rt.wrapS = THREE.RepeatWrapping; rt.wrapT = THREE.RepeatWrapping;
+      rt.needsUpdate = true;
+      this._roofMat = new THREE.MeshLambertMaterial({ map: rt, side: THREE.DoubleSide });
+      this._gableMat = new THREE.MeshLambertMaterial({ map: this.textures.plaster, side: THREE.DoubleSide });
+      this._fasciaMat = new THREE.MeshLambertMaterial({ color: 0x3e2a1a });
+    }
+    if (!this._hubRoofsDone && (this.level.buildings || []).length) {
+      this._hubRoofsDone = true;
+      this._placeRoofs(this.level.buildings, this.worldGroup);
+    }
+    for (const chunk of this.openWorld.chunks.values()) {
+      if (chunk.pitchedRoofs) continue;
+      const list = chunk.data.buildings || [];
+      chunk.pitchedRoofs = true;
+      if (!list.length) continue;
+      if (!this._roofMat) {
+        const rt = this.textures.roof.clone();
+        rt.wrapS = THREE.RepeatWrapping; rt.wrapT = THREE.RepeatWrapping;
+        rt.needsUpdate = true;
+        this._roofMat = new THREE.MeshLambertMaterial({ map: rt, side: THREE.DoubleSide });
+        this._gableMat = new THREE.MeshLambertMaterial({ map: this.textures.plaster, side: THREE.DoubleSide });
+        this._fasciaMat = new THREE.MeshLambertMaterial({ color: 0x3e2a1a });
+      }
+      this._placeRoofs(list, chunk.group);
+    }
+  },
+
+  _placeRoofs(list, parent) {
+      {
+      for (const b of list) {
+        if (b.x0 === undefined) continue;
+        const grp = new THREE.Group();
+        grp.position.set(b.x0, 0, b.z0);
+        const eaveY = 3.0, rise = 1.7, over = 0.35;
+        const roof = new THREE.Mesh(pitchedRoofGeometry(b.w, b.h, eaveY, rise, over), this._roofMat);
+        grp.add(roof);
+        grp.add(new THREE.Mesh(gableEndGeometry(b.w, b.h, eaveY, rise), this._gableMat));
+        // dark timber fascia boards along the eaves, with ink-dark edge
+        const alongX = b.w >= b.h;
+        if (alongX) {
+          for (const zz of [-over, b.h + over - 0.12]) {
+            const f = new THREE.Mesh(new THREE.BoxGeometry(b.w + over * 2, 0.16, 0.12), this._fasciaMat);
+            f.position.set(b.w / 2, eaveY - 0.06, zz + 0.06);
+            grp.add(f);
+          }
+        } else {
+          for (const xx of [-over, b.w + over - 0.12]) {
+            const f = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, b.h + over * 2), this._fasciaMat);
+            f.position.set(xx + 0.06, eaveY - 0.06, b.h / 2);
+            grp.add(f);
+          }
+        }
+        // ridge beam
+        const ridge = alongX
+          ? new THREE.Mesh(new THREE.BoxGeometry(b.w + over * 2, 0.16, 0.22), this._fasciaMat)
+          : new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, b.h + over * 2), this._fasciaMat);
+        ridge.position.set(b.w / 2, eaveY + rise + 0.02, b.h / 2);
+        grp.add(ridge);
+        grp.userData.pitchedRoof = true;
+        parent.add(grp);
+      }
+      }
+  },
+
   updateRonan() {
     if (!this.openWorld || this.isKitPlay) return;
     if (this.interior) {
       // Keep exterior chunks hidden if streaming ever reveals them.
       for (const c of this.openWorld.chunks.values()) c.group.visible = false;
     }
+    this.updatePitchedRoofs();
     this.updateDoorPrompt();
     this.updateContracts();
     // Followers inside interiors: if one gets stuck far away, bring it close.

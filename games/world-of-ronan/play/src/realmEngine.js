@@ -58,6 +58,51 @@ function itemCanvas(kind) {
   return c;
 }
 
+
+// 10-biome masonry palettes (matte, hand-inked): stone base, shadow, highlight.
+const BIOME_MASONRY = {
+  bloodborne: { stone: ["#6e5a62", "#4a3a42", "#8e7680"], brick: ["#6a3440", "#46202a", "#8a4a56"], plaster: ["#b8a8a4", "#8a7a78", "#d0c2bc"], roof: ["#4a2a36", "#301a24", "#64404c"], timber: ["#4e3a34", "#34241f", "#6a5048"], cobble: ["#6e6268", "#4a4046", "#8e8288"] },
+  skar:       { stone: ["#4a4244", "#2e282a", "#665c5e"], brick: ["#5a3430", "#3a201e", "#74463e"], plaster: ["#9a8478", "#6e5c52", "#b8a294"], roof: ["#3e2a26", "#281a18", "#563a32"], timber: ["#4a3024", "#301e16", "#644434"], cobble: ["#524a4a", "#342e2e", "#6e6462"] },
+  bloodmoon:  { stone: ["#7a8290", "#525a68", "#9aa2b0"], brick: ["#5e5667", "#3e3846", "#7a7084"], plaster: ["#b0aaa8", "#847e80", "#ccc6c2"], roof: ["#3a3448", "#262232", "#524a62"], timber: ["#4a3a30", "#30241e", "#66503f"], cobble: ["#767a84", "#50545e", "#969aa4"] },
+  sablewind:  { stone: ["#c8a878", "#9a7c52", "#e2c898"], brick: ["#c08a52", "#8e6036", "#d8a86e"], plaster: ["#e6d2a6", "#bca67c", "#f2e4c0"], roof: ["#a8643a", "#784226", "#c4824e"], timber: ["#8a5e36", "#5e3e22", "#a87a4a"], cobble: ["#c2a67a", "#947a54", "#dcc294"] },
+  gratia:     { stone: ["#9a9a86", "#6e6e5e", "#b8b8a2"], brick: ["#9a5a42", "#6e3c2c", "#b8765a"], plaster: ["#e0d8b8", "#b2aa8c", "#f0ead2"], roof: ["#8a4632", "#5e2e20", "#a8604a"], timber: ["#7a5432", "#523620", "#96704a"], cobble: ["#94907e", "#686456", "#b2ae9a"] },
+  sixth:      { stone: ["#6e7660", "#4a5240", "#8c9478"], brick: ["#6a5a48", "#463a2e", "#86745e"], plaster: ["#b6b49a", "#88866e", "#d0ceb6"], roof: ["#4a4a34", "#303022", "#62624a"], timber: ["#4e4430", "#342c1e", "#685c42"], cobble: ["#6a7060", "#464c40", "#888e7c"] },
+  temple:     { stone: ["#c8d2dc", "#9aa6b4", "#e6edf2"], brick: ["#a8b4c2", "#7e8a9a", "#c8d2dc"], plaster: ["#e4e8ea", "#b8c0c6", "#f4f6f8"], roof: ["#5a6e88", "#3c4c62", "#768aa4"], timber: ["#6a5646", "#46382c", "#86705c"], cobble: ["#b8c2cc", "#8c96a2", "#d8e0e6"] },
+  rcc:        { stone: ["#8e8e88", "#646460", "#aeaea6"], brick: ["#8a5a48", "#603c30", "#a67460"], plaster: ["#d8d2c0", "#aaa492", "#ece8da"], roof: ["#3e5a6a", "#283c48", "#567688"], timber: ["#7a6a56", "#524636", "#96866e"], cobble: ["#8a8c8a", "#606260", "#aaacaa"] },
+  university: { stone: ["#8a8298", "#605a6e", "#aaa2b8"], brick: ["#745a7a", "#4e3c54", "#907498"], plaster: ["#d2c8da", "#a49ab0", "#e8e0ee"], roof: ["#4e3e6a", "#342848", "#685686"], timber: ["#5e4636", "#3e2c20", "#7a5e48"], cobble: ["#847e90", "#5a5667", "#a49eb0"] },
+};
+
+// Recolor a masonry texture into a biome palette while keeping ink lines and flat cel bands.
+function recolorMasonry(img, pal, type) {
+  const c = document.createElement("canvas");
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0);
+  const id = g.getImageData(0, 0, c.width, c.height);
+  const d = id.data;
+  const parse = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const base = parse(pal[0]), shadow = parse(pal[1]), hi = parse(pal[2]);
+  // Reference luminance of the source texture's mid tones.
+  let sum = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+    if (l > 0.2) { sum += l; n++; }
+  }
+  const mid = n ? sum / n : 0.5;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+    if (l < 0.16) continue; // keep ink
+    let col;
+    if (l > mid + 0.07) col = hi;
+    else if (l < mid - 0.07) col = shadow;
+    else col = base;
+    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2];
+  }
+  g.putImageData(id, 0, 0);
+  void type;
+  return c;
+}
+
 export const realmEngineMethods = {
   // ------------------------------------------------------------ setup
   initRealm() {
@@ -529,16 +574,32 @@ export const realmEngineMethods = {
     const b = biomeAt(seed, chunk.cx * 32 + 16, chunk.cz * 32 + 16);
     chunk.biome = b.id;
     chunk.realmTinted = true;
-    if (b.id === "crown") return;
     this.biomeMaterials ||= {};
+    const masonry = BIOME_MASONRY[b.id];
     for (const mesh of chunk.group.children) {
       if (!mesh.isMesh) continue;
       const type = Object.keys(this.openWorld.materials).find((k) => this.openWorld.materials[k] === mesh.material);
-      if (!type || !["grass", "meadow", "dirt"].includes(type)) continue;
+      if (!type) continue;
+      const isGround = ["grass", "meadow", "dirt"].includes(type);
+      const isMasonry = masonry && ["stone", "brick", "plaster", "cobble", "roof", "timber"].includes(type);
+      if (b.id === "crown" || (!isGround && !isMasonry)) continue;
+      if (isGround && b.id === "crown") continue;
       const key = b.id + ":" + type;
       if (!this.biomeMaterials[key]) {
         const m = mesh.material.clone();
-        m.color = new THREE.Color(b.ground);
+        if (isGround) {
+          m.color = new THREE.Color(b.ground);
+        } else {
+          const img = this.textures[type] && this.textures[type].image;
+          if (img) {
+            const tex = new THREE.CanvasTexture(recolorMasonry(img, masonry[type] || masonry.stone, type));
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.generateMipmaps = false;
+            tex.colorSpace = THREE.SRGBColorSpace;
+            m.map = tex;
+          }
+        }
         this.biomeMaterials[key] = m;
       }
       mesh.material = this.biomeMaterials[key];
@@ -560,6 +621,13 @@ export const realmEngineMethods = {
       this._biomeTimer = 1;
       const b = this.currentBiome();
       const r = this.realm();
+      if (this.skyDome && this.setSkyBiome) {
+        const fogHex = this.setSkyBiome(this.skyDome, b.id);
+        if (fogHex && !this.interior) {
+          this.scene.fog.color.set(fogHex);
+          this.scene.background = new THREE.Color(fogHex);
+        }
+      }
       if (!r.biomesSeen.includes(b.id)) {
         const st = this.realmState();
         st.realm.biomesSeen.push(b.id);

@@ -438,3 +438,13 @@ async function boot() {
 }
 
 boot();
+
+// Make sure the bundled local fonts are ready before canvas labels (compass, map, name tags) draw.
+if (document.fonts && document.fonts.load) {
+  Promise.all([
+    document.fonts.load("700 20px 'Ronan Serif'"),
+    document.fonts.load("400 20px 'Ronan Comic'"),
+    document.fonts.load("700 20px 'Ronan Display'"),
+    document.fonts.load("500 16px 'Ronan Body'"),
+  ]).catch(() => {});
+}

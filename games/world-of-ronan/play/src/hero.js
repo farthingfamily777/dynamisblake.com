@@ -188,24 +188,46 @@ function placeFeature(ctx, kind, index, mood, cx, centerY, maxW, maxH, skin, zoo
 export const CHAR_W = 144;
 export const CHAR_H = 168;
 
-function addOutline(ctx) {
+// 90s comic ink: flat two-tone cel shadow block on the lower-right of each form,
+// a thin matte rim light on the upper-left, and a bold 2px ink contour.
+function comicInk(ctx) {
   const W = CHAR_W, H = CHAR_H;
   const id = ctx.getImageData(0, 0, W, H);
   const d = id.data;
-  const solid = new Uint8Array(W * H);
-  for (let i = 0; i < solid.length; i++) solid[i] = d[i * 4 + 3] > 0 ? 1 : 0;
+  const src = new Uint8ClampedArray(d);
+  const solid = (x, y) => x >= 0 && y >= 0 && x < W && y < H && src[(y * W + x) * 4 + 3] > 0;
+  const lum = (i) => (src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!solid(x, y)) continue;
+      const i = (y * W + x) * 4;
+      if (lum(i) < 36) continue;
+      const nearEdge = (sx, sy, ks) => ks.some((k) => !solid(x + sx * k, y + sy * k));
+      const shadow = nearEdge(1, 0, [3, 5]) || nearEdge(0, 1, [3, 5]) || nearEdge(1, 1, [3, 4]);
+      const rim = nearEdge(-1, 0, [2]) || nearEdge(0, -1, [2]);
+      if (shadow && !rim) {
+        d[i] = Math.round(src[i] * 0.7); d[i + 1] = Math.round(src[i + 1] * 0.68); d[i + 2] = Math.round(src[i + 2] * 0.72);
+      } else if (rim && !shadow) {
+        d[i] = Math.min(255, Math.round(src[i] * 1.1 + 8)); d[i + 1] = Math.min(255, Math.round(src[i + 1] * 1.1 + 8)); d[i + 2] = Math.min(255, Math.round(src[i + 2] * 1.08 + 6));
+      }
+    }
+  }
+  const filled = (x, y) => x >= 0 && y >= 0 && x < W && y < H && src[(y * W + x) * 4 + 3] > 0;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const i = y * W + x;
-      if (solid[i]) continue;
-      if ((x > 0 && solid[i - 1]) || (x < W - 1 && solid[i + 1]) ||
-          (y > 0 && solid[i - W]) || (y < H - 1 && solid[i + W])) {
-        d[i * 4] = 30; d[i * 4 + 1] = 22; d[i * 4 + 2] = 28; d[i * 4 + 3] = 255;
+      if (filled(x, y)) continue;
+      let hit = false;
+      for (let dy = -2; dy <= 2 && !hit; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if ((dx === 0 && dy === 0) || Math.abs(dx) + Math.abs(dy) > 2) continue;
+        if (filled(x + dx, y + dy)) { hit = true; break; }
       }
+      if (hit) { d[i * 4] = 22; d[i * 4 + 1] = 17; d[i * 4 + 2] = 13; d[i * 4 + 3] = 255; }
     }
   }
   ctx.putImageData(id, 0, 0);
 }
+function addOutline(ctx) { comicInk(ctx); }
 
 // Body-build shape multipliers: shoulders, chest, waist, hips, arm thickness, leg thickness.
 const BUILD_SHAPE = {

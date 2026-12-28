@@ -340,7 +340,7 @@ export const realmUIMethods = {
       if (Math.abs(dx) > fov / 2 + 5) continue;
       const x = W / 2 + dx * pxPerDeg;
       const major = label.length === 1;
-      ctx.font = (major ? "bold 30px" : "bold 20px") + " sans-serif";
+      ctx.font = (major ? "400 30px" : "400 21px") + " 'Ronan Comic', Bangers, 'Arial Narrow', sans-serif";
       ctx.fillStyle = label === "N" ? "#ffd86b" : "#fff6de";
       ctx.fillText(label, x, 20);
     }
@@ -532,7 +532,7 @@ export const realmUIMethods = {
     // Labels
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     for (const l of labels) {
-      ctx.font = (l.seat ? "bold 20px" : "bold 15px") + " sans-serif";
+      ctx.font = (l.seat ? "700 19px" : "700 15px") + " 'Ronan Serif', Cinzel, Georgia, serif";
       const text = safeText(l.text);
       const w = ctx.measureText(text).width + 10;
       ctx.fillStyle = "rgba(24, 18, 12, 0.78)";
@@ -574,7 +574,7 @@ export const realmUIMethods = {
     ctx.beginPath(); ctx.moveTo(rx, ry - 36); ctx.lineTo(rx + 8, ry); ctx.lineTo(rx - 8, ry); ctx.closePath(); ctx.fill();
     ctx.fillStyle = "#3a3a3a";
     ctx.beginPath(); ctx.moveTo(rx, ry + 36); ctx.lineTo(rx + 8, ry); ctx.lineTo(rx - 8, ry); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#241911"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#241911"; ctx.font = "700 18px 'Ronan Serif', Cinzel, Georgia, serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("N", rx, ry - 30);
     ctx.fillText("S", rx, ry + 30);
     ctx.fillText("E", rx + 30, ry);
@@ -724,6 +724,13 @@ export const realmUIMethods = {
       speaker.appendChild(el("div", "", b.king + " receives visitors with +" + KING_AUDIENCE_REP + " Reputation or more. Your Reputation is " + a.reputation + ", so I, " + a.speaker + ", will help you."));
       speaker.appendChild(el("div", "", "Build your name by helping villagers and finishing Commoner and Council quests."));
     }
+    const houseLore = {
+      bloodborne: "House of the Bloodborne is the quasi-vampire banking house: pale lords, mountain vaults, and debts that are always collected.",
+      bloodmoon: "House of the Bloodmoon is the werewolf house of the twilight forest, ruled by hunters and pack-lords.",
+      crown: "The Crown of Ronan remembers King Ronan, the original legendary Viking-pirate god-king from long ago.",
+      rcc: "The Ronan Colonial Company flies the charter of King Ronan, the legendary Viking-pirate god-king of old, and mints his profile on its trade coins.",
+    }[b.id];
+    if (houseLore) speaker.appendChild(el("div", "court-lore", houseLore));
     this.panel.appendChild(speaker);
 
     if (a.kingSpeaks) {

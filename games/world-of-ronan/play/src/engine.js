@@ -13,6 +13,7 @@ import { formationMethods } from "./formation.js";
 import { collisionMethods, ACTOR_RADIUS } from "./collision.js";
 import { ronanMethods } from "./ronanEngine.js";
 import { realmEngineMethods } from "./realmEngine.js";
+import { createSkyDome, setSkyBiome } from "./sky.js";
 
 const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
 const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
@@ -52,15 +53,20 @@ export class CasaEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x82c8fa);
-    this.scene.fog = new THREE.Fog(0x82c8fa, 18, 44);
+    this.scene.background = new THREE.Color(0xcfc4a4);
+    this.scene.fog = new THREE.Fog(0xcfc4a4, 22, 52);
+    this.skyDome = createSkyDome();
+    this.scene.add(this.skyDome);
+    this.setSkyBiome = setSkyBiome;
 
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 80);
 
     // Warm sunlit lighting
-    const hemi = new THREE.HemisphereLight(0xfff8e4, 0x567a48, 1.05);
+    const hemi = new THREE.HemisphereLight(0xfff1d6, 0x4e5a3c, 0.98);
+    this.hemiLight = hemi;
     this.scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xfff4d6, 0.95);
+    const sun = new THREE.DirectionalLight(0xffe2b0, 1.12);
+    this.sunLight = sun;
     sun.position.set(16, 28, 14);
     this.scene.add(sun);
 
@@ -465,11 +471,11 @@ export class CasaEngine {
       this.villageSolids = this.solidCircles.slice();
       this.openWorld = new OpenWorld(this, levelData);
       this.openWorld.update(true);
-      this.scene.fog.near = 20;
-      this.scene.fog.far = 38;
+      this.scene.fog.near = 24;
+      this.scene.fog.far = 54;
     } else {
-      this.scene.fog.near = 18;
-      this.scene.fog.far = 44;
+      this.scene.fog.near = 22;
+      this.scene.fog.far = 52;
     }
     this.initAdventure();
     this.initRonan();
@@ -546,7 +552,7 @@ export class CasaEngine {
     ctx.strokeStyle = mood >= 70 ? "#7ee06e" : mood >= 40 ? "#e6c46a" : "#e86e5c";
     ctx.lineWidth = 4;
     ctx.strokeRect(8, 10, 240, 36);
-    ctx.font = "bold 22px monospace";
+    ctx.font = "700 21px 'Ronan Serif', Cinzel, Georgia, serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#fff6de";
@@ -599,6 +605,10 @@ export class CasaEngine {
       this.lastTime = now;
       if (!this.paused) {
         this._tick(dt, now * 0.001);
+      }
+      if (this.skyDome) {
+        this.skyDome.position.copy(this.camera.position);
+        this.skyDome.visible = !this.interior;
       }
       this.renderer.render(this.scene, this.camera);
       this._raf = requestAnimationFrame(loop);
