@@ -1790,3 +1790,151 @@ input, textarea, select { font-family: "Ronan Body", Georgia, serif; }
   #fp-canvas { width: 250px; height: 250px; }
   #fp-weapon-layer { right: 0; bottom: 96px; }
 }
+
+/* ---- HUD slot numbers, Remap HUD panel, Weapon Colors tab (matte 90s comic) ---- */
+.weapon-circle .slot-num {
+  position: absolute;
+  left: -3px;
+  top: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border: 1.5px solid var(--ink-black, #16110d);
+  background: #e9d7a8;
+  color: #1b1714;
+  font: 700 10px/13px "Ronan Serif", Cinzel, Georgia, serif;
+  text-align: center;
+  pointer-events: none;
+}
+.customizer-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.customizer-tab {
+  font-family: "Ronan Serif", Cinzel, Georgia, serif;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 6px 8px;
+  border: 2px solid #16110d;
+  background: #e6d3a3;
+  color: #241a12;
+  box-shadow: 2px 2px 0 #16110d;
+}
+.customizer-tab.selected { background: #6e1f24; color: #f6e7bd; }
+.weapon-colors {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px;
+}
+.weapon-colors.hidden, .hero-options.hidden { display: none; }
+.weapon-colors > * { flex-shrink: 0; }
+.wc-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.wc-preview {
+  width: min(220px, 60vw);
+  height: min(220px, 60vw);
+  border: 3px solid #16110d;
+  background: #d9c69a;
+  box-shadow: 3px 3px 0 #16110d;
+}
+.wc-name {
+  font-family: "Ronan Serif", Cinzel, Georgia, serif;
+  font-weight: 700;
+  color: #2a1d12;
+}
+.wc-weapons {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.wc-weapon { padding: 5px 2px; font-size: 0.78em; }
+.wc-weapon.customized { border-style: solid; text-decoration: underline; }
+.wc-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.wc-preset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 2px solid #16110d;
+  background: #efe0b8;
+  color: #241a12;
+  text-align: left;
+  box-shadow: 2px 2px 0 #16110d;
+  font-family: "Ronan Serif", Cinzel, Georgia, serif;
+  font-weight: 700;
+  font-size: 0.82em;
+}
+.wc-preset.selected { background: #f3d27a; outline: 2px solid #6e1f24; }
+.wc-preset-swatches { display: flex; gap: 2px; flex: none; }
+.wc-dot {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #16110d;
+  display: inline-block;
+}
+.wc-pickers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.wc-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: "Ronan Serif", Cinzel, Georgia, serif;
+  font-weight: 700;
+  font-size: 0.8em;
+  color: #2a1d12;
+}
+.wc-color-input {
+  width: 100%;
+  height: 38px;
+  padding: 2px;
+  border: 2px solid #16110d;
+  background: #efe0b8;
+}
+.wc-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.remap-slots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.remap-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px;
+  border: 2px solid #16110d;
+  background: #efe0b8;
+  color: #241a12;
+  box-shadow: 2px 2px 0 #16110d;
+  text-align: left;
+  min-width: 0;
+}
+.remap-slot.selected { background: #f3d27a; outline: 3px solid #6e1f24; }
+.remap-slot img { width: 34px; height: 34px; flex: none; }
+.remap-slot-text { display: flex; flex-direction: column; min-width: 0; }
+.remap-slot-text small { font-size: 0.72em; }
+.remap-slot-text strong {
+  font-family: "Ronan Serif", Cinzel, Georgia, serif;
+  font-size: 0.86em;
+  overflow-wrap: anywhere;
+}
+.remap-grid .arsenal-item img { image-rendering: auto; }
+.remap-foot { margin-top: 4px; }
+@media (min-width: 1000px) {
+  .customizer-panel > .weapon-colors { grid-column: 2; grid-row: 2; }
+}

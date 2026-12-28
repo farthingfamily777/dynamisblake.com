@@ -77,21 +77,25 @@ function forearm(ctx, x, y, ang, skin, sleeve) {
   ctx.restore();
 }
 
+let WC = null;
 function blade(ctx, id) {
+  const cc = WC && WC[id];
+  const P1 = (d) => (cc && cc.primary) || d;
+  const T1 = (d) => (cc && cc.trim) || d;
   ctx.lineJoin = "round";
   if (id === "axe") {
-    ctx.beginPath(); ctx.rect(-9, -250, 18, 300); inkFill(ctx, "#7a5230", 5);
+    ctx.beginPath(); ctx.rect(-9, -250, 18, 300); inkFill(ctx, P1("#7a5230"), 5);
     ctx.beginPath();
     ctx.moveTo(6, -250);
     ctx.quadraticCurveTo(78, -268, 92, -210);
     ctx.quadraticCurveTo(70, -168, 8, -176);
     ctx.closePath();
-    inkFill(ctx, "#c5ccd2", 5);
+    inkFill(ctx, T1("#c5ccd2"), 5);
     ctx.fillStyle = "#8e979e";
     ctx.beginPath(); ctx.moveTo(40, -236); ctx.quadraticCurveTo(70, -220, 62, -190); ctx.lineTo(46, -196); ctx.closePath(); ctx.fill();
   } else if (id === "mace") {
-    ctx.beginPath(); ctx.rect(-9, -210, 18, 270); inkFill(ctx, "#6b4526", 5);
-    ctx.beginPath(); ctx.arc(0, -236, 42, 0, Math.PI * 2); inkFill(ctx, "#aab2b8", 5);
+    ctx.beginPath(); ctx.rect(-9, -210, 18, 270); inkFill(ctx, P1("#6b4526"), 5);
+    ctx.beginPath(); ctx.arc(0, -236, 42, 0, Math.PI * 2); inkFill(ctx, T1("#aab2b8"), 5);
     ctx.fillStyle = "#7d868e";
     ctx.beginPath(); ctx.arc(14, -226, 18, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#d5dbe0";
@@ -103,47 +107,66 @@ function blade(ctx, id) {
       ctx.closePath(); inkFill(ctx, "#c5ccd2", 3);
     }
   } else if (id === "halberd") {
-    ctx.beginPath(); ctx.rect(-8, -330, 16, 400); inkFill(ctx, "#7a5230", 5);
+    ctx.beginPath(); ctx.rect(-8, -330, 16, 400); inkFill(ctx, P1("#7a5230"), 5);
     ctx.beginPath();
     ctx.moveTo(0, -400); ctx.lineTo(16, -330); ctx.lineTo(-16, -330); ctx.closePath();
-    inkFill(ctx, "#d5dbe0", 5);
+    inkFill(ctx, T1("#d5dbe0"), 5);
     ctx.beginPath();
     ctx.moveTo(8, -326);
     ctx.quadraticCurveTo(86, -310, 70, -250);
     ctx.quadraticCurveTo(36, -262, 8, -250);
     ctx.closePath();
-    inkFill(ctx, "#c5ccd2", 5);
+    inkFill(ctx, T1("#c5ccd2"), 5);
     ctx.beginPath();
     ctx.moveTo(-8, -318); ctx.lineTo(-48, -300); ctx.lineTo(-8, -276); ctx.closePath();
-    inkFill(ctx, "#b7c0c6", 4);
+    inkFill(ctx, T1("#b7c0c6"), 4);
   } else if (id === "knives") {
     ctx.beginPath();
     ctx.moveTo(-10, 10); ctx.lineTo(10, 10); ctx.lineTo(7, -120); ctx.lineTo(0, -156); ctx.lineTo(-7, -120);
-    ctx.closePath(); inkFill(ctx, "#d5dbe0", 5);
-    ctx.beginPath(); ctx.rect(-12, 8, 24, 46); inkFill(ctx, "#6b4526", 4);
+    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
+    ctx.beginPath(); ctx.rect(-12, 8, 24, 46); inkFill(ctx, T1("#6b4526"), 4);
   } else if (id === "throwaxe") {
-    ctx.beginPath(); ctx.rect(-8, -150, 16, 190); inkFill(ctx, "#7a5230", 5);
+    ctx.beginPath(); ctx.rect(-8, -150, 16, 190); inkFill(ctx, P1("#7a5230"), 5);
     ctx.beginPath();
     ctx.moveTo(6, -150); ctx.quadraticCurveTo(64, -164, 72, -116); ctx.quadraticCurveTo(48, -86, 6, -96);
-    ctx.closePath(); inkFill(ctx, "#c5ccd2", 5);
+    ctx.closePath(); inkFill(ctx, T1("#c5ccd2"), 5);
+  } else if (id === "dagger") {
+    ctx.beginPath();
+    ctx.moveTo(-13, -16); ctx.lineTo(13, -16); ctx.lineTo(9, -150); ctx.lineTo(0, -196); ctx.lineTo(-9, -150);
+    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
+    ctx.beginPath(); ctx.rect(-40, -20, 80, 14); inkFill(ctx, T1("#c9a24a"), 4);
+    ctx.beginPath(); ctx.rect(-11, -6, 22, 58); inkFill(ctx, T1("#5e3c22"), 4);
+    ctx.beginPath(); ctx.arc(0, 58, 12, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 4);
+  } else if (id === "staff") {
+    ctx.beginPath(); ctx.rect(-10, -330, 20, 400); inkFill(ctx, P1("#7a5230"), 5);
+    ctx.beginPath(); ctx.rect(-14, -250, 28, 16); inkFill(ctx, T1("#c9a24a"), 4);
+    ctx.beginPath(); ctx.arc(0, -346, 26, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 5);
   } else {
     // sword
     ctx.beginPath();
     ctx.moveTo(-16, -20); ctx.lineTo(16, -20); ctx.lineTo(12, -250); ctx.lineTo(0, -292); ctx.lineTo(-12, -250);
-    ctx.closePath(); inkFill(ctx, "#d5dbe0", 5);
+    ctx.closePath(); inkFill(ctx, P1("#d5dbe0"), 5);
     ctx.fillStyle = "#9aa3aa";
     ctx.beginPath(); ctx.moveTo(2, -28); ctx.lineTo(8, -240); ctx.lineTo(2, -250); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.rect(-52, -24, 104, 16); inkFill(ctx, "#c9a24a", 4);
-    ctx.beginPath(); ctx.rect(-12, -8, 24, 62); inkFill(ctx, "#5e3c22", 4);
-    ctx.beginPath(); ctx.arc(0, 62, 14, 0, Math.PI * 2); inkFill(ctx, "#c9a24a", 4);
+    ctx.beginPath(); ctx.rect(-52, -24, 104, 16); inkFill(ctx, T1("#c9a24a"), 4);
+    ctx.beginPath(); ctx.rect(-12, -8, 24, 62); inkFill(ctx, T1("#5e3c22"), 4);
+    ctx.beginPath(); ctx.arc(0, 62, 14, 0, Math.PI * 2); inkFill(ctx, T1("#c9a24a"), 4);
   }
 }
 
 function bow(ctx, pull) {
+  const cc = WC && WC.bow;
+  const P1 = (d) => (cc && cc.primary) || d;
+  const T1 = (d) => (cc && cc.trim) || d;
   ctx.strokeStyle = INK; ctx.lineWidth = 16; ctx.lineCap = "round";
   ctx.beginPath(); ctx.arc(-10, 0, 150, -1.15, 1.15); ctx.stroke();
-  ctx.strokeStyle = "#8a5a30"; ctx.lineWidth = 10;
+  ctx.strokeStyle = P1("#8a5a30"); ctx.lineWidth = 10;
   ctx.beginPath(); ctx.arc(-10, 0, 150, -1.15, 1.15); ctx.stroke();
+  if (cc) {
+    ctx.strokeStyle = T1("#5e3c22"); ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.arc(-10, 0, 150, -0.2, 0.2); ctx.stroke();
+    for (const an of [-1.0, 1.0]) { ctx.beginPath(); ctx.arc(-10, 0, 150, an - 0.06, an + 0.06); ctx.stroke(); }
+  }
   const tipX = -10 + Math.cos(1.15) * 150;
   const topY = -Math.sin(1.15) * 150;
   ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 3;
@@ -163,13 +186,18 @@ function bow(ctx, pull) {
 }
 
 function crossbow(ctx, recoil) {
+  const cc = WC && WC.crossbow;
+  const P1 = (d) => (cc && cc.primary) || d;
+  const T1 = (d) => (cc && cc.trim) || d;
   ctx.save();
   ctx.translate(0, recoil);
-  ctx.beginPath(); ctx.rect(-16, -30, 32, 190); inkFill(ctx, "#7a5230", 5);
-  ctx.beginPath(); ctx.rect(-22, 120, 44, 70); inkFill(ctx, "#5e3c22", 5);
+  ctx.beginPath(); ctx.rect(-16, -30, 32, 190); inkFill(ctx, P1("#7a5230"), 5);
+  // gilded bands on the stock
+  if (cc) { ctx.fillStyle = T1("#5e3c22"); ctx.fillRect(-16, 20, 32, 10); ctx.fillRect(-16, 70, 32, 10); }
+  ctx.beginPath(); ctx.rect(-22, 120, 44, 70); inkFill(ctx, cc ? T1("#5e3c22") : "#5e3c22", 5);
   ctx.strokeStyle = INK; ctx.lineWidth = 16;
   ctx.beginPath(); ctx.moveTo(-120, -30); ctx.quadraticCurveTo(0, -78, 120, -30); ctx.stroke();
-  ctx.strokeStyle = "#6b4526"; ctx.lineWidth = 9;
+  ctx.strokeStyle = T1("#6b4526"); ctx.lineWidth = 9;
   ctx.beginPath(); ctx.moveTo(-120, -30); ctx.quadraticCurveTo(0, -78, 120, -30); ctx.stroke();
   ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-116, -30); ctx.lineTo(0, -8); ctx.lineTo(116, -30); ctx.stroke();
@@ -312,6 +340,7 @@ export function drawFirstPerson(ctx, opts) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.clearRect(0, 0, W, H);
   const t = opts.t || 0;
+  WC = opts.colors || null;
   const stance = opts.stance || "sword";
   const id = opts.id || "sword";
   const skin = opts.skin || "#e6b087";

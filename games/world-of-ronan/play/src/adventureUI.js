@@ -1,6 +1,7 @@
 // A World of Ronan — Adventure interface, world saves, and party controls
 import { audio } from "./audio.js";
 import { ARSENAL, cleanLoadout, defaultLoadout } from "./combat.js";
+import { ABILITIES, ABILITY_GROUPS, HUD_BUTTON_IDS, cleanHudSlots, defaultHudSlots, cleanWeaponColors, abilityStance, abilityIconUrl, drawAbilityIcon, COLOR_WEAPONS, COLOR_PRESETS } from "./loadout.js";
 import { SPACING, PRESETS } from "./formation.js";
 import { DEFAULT_SEED, cleanSeed, randomSeed, prepareVillage } from "./openworld.js";
 import { getPlayerState, peekPlayerState, savePlayerState, getAllMoods, replaceMainState, freshPlayerState } from "./backstories.js";
@@ -122,48 +123,34 @@ export class AdventureUI {
     const actions=$("hud-actions");
     const row=el("div","","","weapon-circles");
     this.circles={};
-    const defs=[
-      {id:"sword",label:"Sword",cat:"melee"},
-      {id:"magic",label:"Lightning",cat:"magic"},
-      {id:"spellsword",label:"Spellsword",cat:"magic"},
-      {id:"support",label:"Healing",cat:"support"},
-    ];
-    for(const d of defs) {
-      const b=el("button","weapon-circle","","btn-weapon-"+d.id);
+    this.slotButtons=[];
+    HUD_BUTTON_IDS.forEach((bid,i)=>{
+      const b=el("button","weapon-circle","",bid);
       b.type="button";
-      b.setAttribute("aria-label",d.label);
-      b.title=d.label+" — hold to change";
-      if(d.id==="spellsword") {
-        const a=el("img","cross-sword");a.src="art/sprites/weapon_sword.png";a.alt="";
-        const c=el("img","cross-bolt");c.src="art/sprites/magic_lightning.png";c.alt="";
-        b.append(a,c);
-      } else {
-        const img=el("img");img.alt="";img.draggable=false;
-        b.appendChild(img);
-      }
+      b.dataset.slot=String(i);
+      const img=el("img");img.alt="";img.draggable=false;
+      b.appendChild(img);
+      const num=el("span","slot-num",String(i+1));
+      b.appendChild(num);
       let timer=null,held=false;
       const cancel=()=>{if(timer)clearTimeout(timer);timer=null;};
       b.addEventListener("pointerdown",ev=>{
         if(ev.button!==undefined && ev.button!==0)return;
         held=false;cancel();
-        timer=setTimeout(()=>{held=true;timer=null;this.openArsenal(d.id);},480);
+        timer=setTimeout(()=>{held=true;timer=null;this.openRemap(i);},480);
       });
       for(const name of ["pointerup","pointerleave","pointercancel"])b.addEventListener(name,cancel);
-      b.addEventListener("contextmenu",ev=>{ev.preventDefault();cancel();this.openArsenal(d.id);});
+      b.addEventListener("contextmenu",ev=>{ev.preventDefault();cancel();this.openRemap(i);});
       b.addEventListener("click",()=>{
         if(held){held=false;return;}
         audio.unlock();
-        if(d.id==="support") {
-          this.e.castSupport();
-        } else {
-          this.e.setStance(d.id);
-          audio.playSfx("ui_click",0.6);
-        }
+        this.e.useHudSlot(i);
         this.refreshHud();
       });
       row.appendChild(b);
-      this.circles[d.id]=b;
-    }
+      this.slotButtons.push(b);
+      this.circles[["sword","magic","spellsword","support"][i]]=b;
+    });
     actions.prepend(row);
 
     const left=el("div","","","hud-left-extra");
@@ -192,25 +179,25 @@ export class AdventureUI {
     const e=this.e;
     if(!this.circles)return;
     const p=e.player;
-    for(const [id,b] of Object.entries(this.circles)) {
-      const cat={sword:p.stance==="ranged"?"ranged":"melee",magic:"magic",spellsword:"magic",support:"support"}[id];
-      let c=cat;
-      if(id==="sword")c=this.lastWeaponCategory || (p.stance==="ranged"?"ranged":"melee");
-      const it=ARSENAL[c].find(a=>a.id===e.loadout[c]) || ARSENAL[c][0];
-      if(id!=="spellsword") {
-        const img=b.querySelector("img");
-        const src="art/sprites/"+it.icon+".png";
-        if(img.getAttribute("src")!==src)img.setAttribute("src",src);
-      }
-      const active=p.stance===id || (id==="sword" && p.stance==="ranged");
-      b.classList.toggle("active",active);
-      b.setAttribute("aria-pressed",active?"true":"false");
-      const label=id==="spellsword"?"Spellsword":it.name;
-      if(b.getAttribute("aria-label")!==label) {
+    const slots=cleanHudSlots(e.hudSlots);
+    e.hudSlots=slots;
+    const active=Number.isInteger(e.activeHudSlot)?e.activeHudSlot:0;
+    this.slotButtons.forEach((b,i)=>{
+      const id=slots[i];
+      const ab=ABILITIES[id];
+      const img=b.querySelector("img");
+      const key=id+"|"+JSON.stringify((e.weaponColors||{})[id]||null);
+      if(img.dataset.key!==key){img.dataset.key=key;img.setAttribute("src",abilityIconUrl(id,e.weaponColors));}
+      const on=i===active;
+      b.classList.toggle("active",on);
+      b.setAttribute("aria-pressed",on?"true":"false");
+      const label="Slot "+(i+1)+": "+ab.name;
+      if(b.getAttribute("aria-label")!==label){
         b.setAttribute("aria-label",label);
-        b.title=label+" — hold to change";
+        b.title=label+" — tap to use, hold to remap";
       }
-    }
+      b.dataset.ability=id;
+    });
     this.sneak.classList.toggle("active",Boolean(p.sneaking));
     this.sneak.setAttribute("aria-pressed",p.sneaking?"true":"false");
     setText(this.sneak,p.sneaking?"Sneaking":"Sneak");
@@ -241,6 +228,55 @@ export class AdventureUI {
     this.pick.classList.toggle("hidden",!canPick);
     if(canPick)setText(this.pick,"Pickpocket "+n.profile.name);
     this.refreshRealmHud?.();
+  }
+
+  openRemap(slot=0) {
+    const e=this.e;
+    this.remapSlot=Math.max(0,Math.min(3,slot|0));
+    this.show("remap","Remap HUD");
+    this.panel.classList.add("remap-panel");
+    this.box("Tap a slot, then tap any ability to put it there. Any slot can hold any weapon, spell, summon, or song.","info-box remap-tip");
+    const tabs=el("div","remap-slots","","remap-slots");
+    const slots=cleanHudSlots(e.hudSlots);
+    for(let i=0;i<4;i++) {
+      const ab=ABILITIES[slots[i]];
+      const b=button("","remap-slot"+(i===this.remapSlot?" selected":""),()=>{this.openRemap(i);},"remap-slot-"+(i+1));
+      const img=el("img");img.src=abilityIconUrl(slots[i],e.weaponColors);img.alt="";
+      const tx=el("span","remap-slot-text");
+      tx.append(el("small","","Slot "+(i+1)),el("strong","",ab.name));
+      b.append(img,tx);
+      tabs.appendChild(b);
+    }
+    this.panel.appendChild(tabs);
+    for(const g of ABILITY_GROUPS) {
+      this.box(g.name,"section-label remap-group");
+      const grid=el("div","arsenal-grid remap-grid");
+      for(const it of g.items) {
+        const on=slots[this.remapSlot]===it.id;
+        const b=button("","arsenal-item"+(on?" selected":""),()=>{
+          const s=this.remapSlot;
+          e.setHudSlot(s,it.id);
+          e.selectHudSlot(s,false);
+          if(g.id==="melee"||g.id==="ranged")this.lastWeaponCategory=g.id==="ranged"?"ranged":"melee";
+          this.save();
+          this.openRemap(s);
+        },"choose-"+g.id+"-"+it.id);
+        const img=el("img");img.src=abilityIconUrl(it.id,e.weaponColors);img.alt="";
+        const text=el("span","arsenal-text");
+        text.append(el("strong","",it.name),el("small","",it.desc));
+        b.append(img,text);
+        b.setAttribute("aria-pressed",on?"true":"false");
+        grid.appendChild(b);
+      }
+      this.panel.appendChild(grid);
+    }
+    const foot=el("div","two-cols remap-foot");
+    foot.append(
+      button("Weapon Colors","btn-gold",()=>{this.close(true);this.ctx.openWeaponColors?.();},"btn-remap-colors"),
+      button("Reset Defaults","btn-stone",()=>{e.resetHudSlots();this.save();this.openRemap(0);},"btn-remap-reset"),
+    );
+    this.panel.appendChild(foot);
+    this.panel.appendChild(button("Done","btn-wood",()=>this.close(),"extra-close"));
   }
 
   openArsenal(which="all") {
@@ -373,6 +409,10 @@ export class AdventureUI {
     const s=cleanSeed(seed);
     replaceMainState(freshPlayerState(),{});
     this.e.loadout=defaultLoadout();
+    this.e.hudSlots=defaultHudSlots();
+    this.e.weaponColors={};
+    this.e.activeHudSlot=0;
+    this.e.activeAbility="sword";
     this.lastWeaponCategory="melee";
     this.e.player.stance="sword";
     const world=prepareVillage(buildMainLaterEarthWorld(),s);
@@ -393,6 +433,14 @@ export class AdventureUI {
     replaceMainState(state,s.moods||{});
     if(s.hero)saveHero(sanitizeHero(s.hero));
     e.loadout=cleanLoadout(s.loadout);
+    e.weaponColors=cleanWeaponColors(s.weaponColors);
+    if(Array.isArray(s.hudSlots)) {
+      e.hudSlots=cleanHudSlots(s.hudSlots);
+    } else {
+      // Older saves: rebuild the four slots from the classic per-category loadout.
+      e.hudSlots=[e.loadout.melee, e.loadout.ranged, e.loadout.magic, e.loadout.support];
+    }
+    e.activeHudSlot=Number.isInteger(s.activeHudSlot)?Math.max(0,Math.min(3,s.activeHudSlot)):0;
     this.lastWeaponCategory=s.lastWeaponCategory==="ranged"?"ranged":"melee";
     const world=prepareVillage(buildMainLaterEarthWorld(),cleanSeed(s.seed));
     e.loadLevel(world,{isKitPlay:false});
@@ -419,6 +467,17 @@ export class AdventureUI {
     e.restoreFollowers(s.followers||[]);
     e.restoreFormation(s.formation);
     if(s.interior) e.restoreInterior?.(s.interior, s.followers||[]);
+    {
+      // Restore which HUD slot was active, matching the saved stance when possible.
+      const slots=cleanHudSlots(e.hudSlots);
+      let idx=e.activeHudSlot||0;
+      if(!Array.isArray(s.hudSlots)) {
+        const want={sword:"sword",ranged:"ranged",magic:"magic",spellsword:"spellsword",support:"support"}[p.stance];
+        const found=slots.findIndex(id=>abilityStance(id)===want);
+        if(found>=0)idx=found;
+      }
+      e.selectHudSlot(idx,false);
+    }
     e.updateStealth();
     e._updateCamera(0);
     e._drawMinimap();
@@ -445,6 +504,9 @@ export class AdventureUI {
       moods:getAllMoods(),
       hero:getHero(),
       loadout:{...e.loadout},
+      hudSlots:[...cleanHudSlots(e.hudSlots)],
+      activeHudSlot:e.activeHudSlot||0,
+      weaponColors:cleanWeaponColors(e.weaponColors),
       lastWeaponCategory:this.lastWeaponCategory || "melee",
       followers:e.serializeFollowers(),
       formation:e.syncFormation(),
@@ -505,6 +567,8 @@ export class AdventureUI {
       this.openArsenal("all");
     },"btn-menu-arsenal");
     $("btn-menu-customize").after(arsenal);
+    const remap=button("Remap HUD","btn-gold",()=>this.openRemap(0),"btn-menu-remap");
+    arsenal.after(remap);
   }
 
   refreshMenu() {

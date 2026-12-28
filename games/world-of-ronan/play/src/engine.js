@@ -1,5 +1,6 @@
 // A World of Ronan (Later Earth) — 2.5D Pixel-Art Three.js Engine
 import * as THREE from "../vendor/three.module.min.js";
+import { defaultHudSlots } from "./loadout.js";
 import { audio } from "./audio.js";
 import { createCitizenSpriteCanvas, citizenLook, moodToIndex } from "./faces.js";
 import { getHero, renderCharacter, dressNpc, characterWorldSize, CHAR_W, CHAR_H } from "./hero.js";
@@ -105,6 +106,10 @@ export class CasaEngine {
     };
 
     this.loadout = defaultLoadout();
+    this.hudSlots = defaultHudSlots();
+    this.activeHudSlot = 0;
+    this.activeAbility = "sword";
+    this.weaponColors = {};
     this.openWorld = null;
     this.effects = [];
     this.heroSprite = null;
@@ -596,11 +601,11 @@ export class CasaEngine {
     const choice = this._heroPose(frame);
     // Idle texture stays stable (saved-hero checks compare it); breathing is a sprite bob below.
     const tq = 0;
-    const key = [view, choice.pose, tq, choice.weapon || "", choice.element || ""].join("|");
+    const key = [view, choice.pose, tq, choice.weapon || "", choice.element || "", JSON.stringify(this.weaponColors || {})].join("|");
     if (tex.userData.poseKey === key) return;
     renderCharacter(this.heroConfig, {
       view, frame, canvas: tex.image, pose: choice.pose, time: tq,
-      weapon: choice.weapon || null, element: choice.element || null,
+      weapon: choice.weapon || null, element: choice.element || null, colors: this.weaponColors || null,
     });
     tex.userData.poseKey = key;
     tex.needsUpdate = true;
@@ -722,6 +727,7 @@ export class CasaEngine {
       this.alertTime = 2;
       this.stealth = "Detected";
     }
+    if (this.hymnTime > 0 && !opts.companion) dmg = Math.round(dmg * 1.4);
     foe.hp -= dmg;
     foe.hitFlash = 0.22;
     foe.sprite.material.color.setHex(0xff8060);
@@ -1196,7 +1202,7 @@ export class CasaEngine {
       ctx.strokeStyle="#181410";ctx.lineWidth=1;ctx.stroke();
     }
     for(const f of this.foes)if(f.alive)dot(f.x,f.z,"#ff4d4d");
-    if(this.ally)dot(this.ally.x,this.ally.z,"#70e0ff");
+    for(const al of (this.allies || (this.ally?[this.ally]:[]))) dot(al.x,al.z,"#70e0ff");
     ctx.save();
     ctx.translate(w/2,h/2);
     ctx.rotate(-this.player.yaw);
@@ -1226,6 +1232,9 @@ export class CasaEngine {
       level: pState.level,
       spellswordUnlocked: true,
       loadout: { ...this.loadout },
+      hudSlots: [...(this.hudSlots || defaultHudSlots())],
+      activeHudSlot: this.activeHudSlot || 0,
+      weaponColors: this.weaponColors || {},
       shieldTime: this.player.shieldTime || 0,
       sneaking: Boolean(this.player.sneaking),
     };

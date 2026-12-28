@@ -90,7 +90,11 @@ function celShadow(ctx, pathFn, color, xFrom) {
   ctx.restore();
 }
 
+let WC = null; // active weapon color map {weaponId:{primary,trim}}
 function drawWeapon(ctx, id, x, y, ang, scale = 1) {
+  const cc = WC && WC[id === "staff" ? "staff" : id];
+  const P1 = (d) => (cc && cc.primary) || d;
+  const T1 = (d) => (cc && cc.trim) || d;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -98,38 +102,45 @@ function drawWeapon(ctx, id, x, y, ang, scale = 1) {
   ctx.lineJoin = "round";
   const strokeFill = (fill) => { ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke(); };
   if (id === "axe" || id === "throwaxe") {
-    ctx.beginPath(); ctx.rect(-2, -34, 4, 44); strokeFill("#7a5230");
-    ctx.beginPath(); ctx.moveTo(1, -34); ctx.lineTo(14, -38); ctx.quadraticCurveTo(20, -28, 14, -18); ctx.lineTo(1, -22); strokeFill("#c2c8ce");
+    ctx.beginPath(); ctx.rect(-2, -34, 4, 44); strokeFill(P1("#7a5230"));
+    ctx.beginPath(); ctx.moveTo(1, -34); ctx.lineTo(14, -38); ctx.quadraticCurveTo(20, -28, 14, -18); ctx.lineTo(1, -22); strokeFill(T1("#c2c8ce"));
   } else if (id === "mace") {
-    ctx.beginPath(); ctx.rect(-2, -30, 4, 40); strokeFill("#6b4526");
-    ctx.beginPath(); ctx.arc(0, -36, 8, 0, Math.PI * 2); strokeFill("#aab2b8");
+    ctx.beginPath(); ctx.rect(-2, -30, 4, 40); strokeFill(P1("#6b4526"));
+    ctx.beginPath(); ctx.arc(0, -36, 8, 0, Math.PI * 2); strokeFill(T1("#aab2b8"));
     ctx.fillStyle = dk("#aab2b8", 0.3); ctx.beginPath(); ctx.arc(3, -34, 4, 0, Math.PI * 2); ctx.fill();
   } else if (id === "halberd") {
-    ctx.beginPath(); ctx.rect(-1.8, -62, 3.6, 80); strokeFill("#7a5230");
-    ctx.beginPath(); ctx.moveTo(0, -74); ctx.lineTo(4, -60); ctx.lineTo(-4, -60); strokeFill("#c9d0d6");
-    ctx.beginPath(); ctx.moveTo(2, -60); ctx.quadraticCurveTo(18, -56, 4, -44); strokeFill("#c2c8ce");
+    ctx.beginPath(); ctx.rect(-1.8, -62, 3.6, 80); strokeFill(P1("#7a5230"));
+    ctx.beginPath(); ctx.moveTo(0, -74); ctx.lineTo(4, -60); ctx.lineTo(-4, -60); strokeFill(id === "knives" ? P1("#c9d0d6") : T1("#c9d0d6"));
+    ctx.beginPath(); ctx.moveTo(2, -60); ctx.quadraticCurveTo(18, -56, 4, -44); strokeFill(T1("#c2c8ce"));
   } else if (id === "bow") {
     ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(-6, 0, 26, -1.25, 1.25); ctx.stroke();
-    ctx.strokeStyle = "#8a5a30"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-6, 0, 26, -1.25, 1.25); ctx.stroke();
+    ctx.strokeStyle = P1("#8a5a30"); ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(-6, 0, 26, -1.25, 1.25); ctx.stroke();
     const pull = scale < 0 ? 0 : 0;
     ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.moveTo(2, -25); ctx.lineTo(2 - (drawWeapon.pull || 0), 0); ctx.lineTo(2, 25); ctx.stroke();
     void pull;
   } else if (id === "crossbow") {
-    ctx.beginPath(); ctx.rect(-3, -8, 6, 34); strokeFill("#7a5230");
+    ctx.beginPath(); ctx.rect(-3, -8, 6, 34); strokeFill(P1("#7a5230"));
     ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-20, -8); ctx.quadraticCurveTo(0, -16, 20, -8); ctx.stroke();
-    ctx.strokeStyle = "#6b4526"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-20, -8); ctx.quadraticCurveTo(0, -16, 20, -8); ctx.stroke();
+    ctx.strokeStyle = T1("#6b4526"); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-20, -8); ctx.quadraticCurveTo(0, -16, 20, -8); ctx.stroke();
     ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-19, -8); ctx.lineTo(0, -2); ctx.lineTo(19, -8); ctx.stroke();
   } else if (id === "knives") {
-    ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(2, 6); ctx.lineTo(1.5, -14); ctx.lineTo(0, -19); ctx.lineTo(-1.5, -14); strokeFill("#c9d0d6");
-    ctx.beginPath(); ctx.rect(-2, 6, 4, 8); strokeFill("#6b4526");
+    ctx.beginPath(); ctx.moveTo(-2, 6); ctx.lineTo(2, 6); ctx.lineTo(1.5, -14); ctx.lineTo(0, -19); ctx.lineTo(-1.5, -14); strokeFill(id === "knives" ? P1("#c9d0d6") : T1("#c9d0d6"));
+    ctx.beginPath(); ctx.rect(-2, 6, 4, 8); strokeFill(T1("#6b4526"));
+  } else if (id === "dagger") {
+    ctx.beginPath(); ctx.moveTo(-2.4, -3); ctx.lineTo(2.4, -3); ctx.lineTo(1.8, -20); ctx.lineTo(0, -26); ctx.lineTo(-1.8, -20); ctx.closePath(); strokeFill(P1("#c9d0d6"));
+    ctx.beginPath(); ctx.rect(-6, -4, 12, 2.6); strokeFill(T1("#c9a24a"));
+    ctx.beginPath(); ctx.rect(-1.8, -1.5, 3.6, 9); strokeFill(T1("#5e3c22"));
+  } else if (id === "staff") {
+    ctx.beginPath(); ctx.rect(-1.8, -58, 3.6, 72); strokeFill(P1("#7a5230"));
+    ctx.beginPath(); ctx.arc(0, -60, 5, 0, Math.PI * 2); strokeFill(T1("#c9a24a"));
   } else {
     // sword
-    ctx.beginPath(); ctx.moveTo(-3.2, -4); ctx.lineTo(3.2, -4); ctx.lineTo(2.6, -40); ctx.lineTo(0, -47); ctx.lineTo(-2.6, -40); strokeFill("#c9d0d6");
+    ctx.beginPath(); ctx.moveTo(-3.2, -4); ctx.lineTo(3.2, -4); ctx.lineTo(2.6, -40); ctx.lineTo(0, -47); ctx.lineTo(-2.6, -40); strokeFill(P1("#c9d0d6"));
     ctx.strokeStyle = "#8e979e"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(0, -38); ctx.stroke();
-    ctx.beginPath(); ctx.rect(-9, -5, 18, 3.6); strokeFill("#c9a24a");
-    ctx.beginPath(); ctx.rect(-2, -1.5, 4, 11); strokeFill("#5e3c22");
-    ctx.beginPath(); ctx.arc(0, 11, 2.6, 0, Math.PI * 2); strokeFill("#c9a24a");
+    ctx.beginPath(); ctx.rect(-9, -5, 18, 3.6); strokeFill(T1("#c9a24a"));
+    ctx.beginPath(); ctx.rect(-2, -1.5, 4, 11); strokeFill(T1("#5e3c22"));
+    ctx.beginPath(); ctx.arc(0, 11, 2.6, 0, Math.PI * 2); strokeFill(T1("#c9a24a"));
   }
   ctx.restore();
 }
@@ -261,7 +272,8 @@ export function paintFace(ctx, cfg, { headTop, chin, hw, headH, mood = 0 }) {
 /**
  * Paint a character. Coordinates are the 144x168 design space.
  */
-export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null } = {}) {
+export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null } = {}) {
+  WC = colors || null;
   const P = poseParams(pose, time);
   const back = view === "back";
   const fem = L.fem;

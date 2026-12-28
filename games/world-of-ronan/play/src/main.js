@@ -78,6 +78,7 @@ async function boot() {
           stance, id, t: performance.now() / 1000, attack,
           walking: Boolean(engine.player.walking),
           skin: hero.skin, sleeve: hero.tunic,
+          colors: engine.weaponColors || null,
         });
       }
     },
@@ -276,6 +277,19 @@ async function boot() {
 
   let customizerReturn = null;
   const customizer = new HeroCustomizer({
+    getWeaponColors: () => engine.weaponColors || {},
+    setWeaponColors: (colors) => {
+      engine.weaponColors = colors;
+      adventure?.refreshHud();
+      adventure?.save();
+      engine.renderer.render(engine.scene, engine.camera);
+    },
+    onRemap: () => {
+      if (customizerReturn) $(customizerReturn).classList.remove("hidden");
+      customizerReturn = null;
+      if (!engine.running) return;
+      adventure?.openRemap(0);
+    },
     onSave: () => {
       engine.refreshHeroSprite();
       engine.renderer.render(engine.scene, engine.camera);
@@ -283,7 +297,13 @@ async function boot() {
     },
     onClose: () => {
       if (customizerReturn) $(customizerReturn).classList.remove("hidden");
+      const backToHud = customizerReturn === "hud-layer";
       customizerReturn = null;
+      // Returning straight to play (from the Remap HUD panel) resumes the game.
+      if (backToHud && engine.running && !adventure?.isOpen) {
+        engine.setPaused(false);
+        adventure?.refreshHud();
+      }
     },
   });
   function openCustomizer(from) {
@@ -304,6 +324,10 @@ async function boot() {
     setKit: (v) => { inKitPlay = v; },
     isKit: () => inKitPlay,
     toast: showToast,
+    openWeaponColors: () => {
+      customizer.pendingTab = "colors";
+      openCustomizer("hud-layer");
+    },
     getMood: (n) => getNpcMood(n.profile.id, n.profile.baseMood, inKitPlay),
   });
   onStateChange(() => adventure?.save());

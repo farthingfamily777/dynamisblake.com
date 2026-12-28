@@ -1,6 +1,8 @@
 // A World of Ronan — Weapons, ranged attacks, elemental magic, and support spells
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
+import { ABILITIES, abilityStance, defaultHudSlots, cleanHudSlots, cleanWeaponColors } from "./loadout.js";
+import { getNpcMood, setNpcMood } from "./backstories.js";
 
 export const ARSENAL = {
   melee: [
@@ -8,6 +10,7 @@ export const ARSENAL = {
     { id:"axe", name:"Axe", desc:"Heavy cleave", icon:"weapon_axe", dmg:30, range:3.1, cd:0.65 },
     { id:"mace", name:"Mace", desc:"Stuns and knocks foes back", icon:"weapon_mace", dmg:23, range:2.9, cd:0.52 },
     { id:"halberd", name:"Halberd", desc:"Long sweeping reach", icon:"weapon_halberd", dmg:21, range:4.6, cd:0.48 },
+    { id:"dagger", name:"Dagger", desc:"Quick close stab", icon:"weapon_knives", dmg:13, range:2.4, cd:0.24 },
   ],
   ranged: [
     { id:"knives", name:"Throwing Knives", desc:"Fast, light throw", icon:"weapon_knives", proj:"proj_knife", dmg:12, speed:20, cd:0.22 },
@@ -56,8 +59,11 @@ export const combatMethods = {
     for (const f of this.effects || []) this._removeEffect(f);
     this.effects = [];
     this.clouds = [];
+    for (const a of this.allies || []) this._removeAlly(a);
+    this.allies = [];
     this.ally = null;
     this.shield = null;
+    this.hymnTime = 0;
     this.player.shieldTime = 0;
     this.player.shieldPower = 0;
   },
@@ -149,7 +155,7 @@ export const combatMethods = {
     audio.unlock();
     const stance=this.player.stance;
     if(stance==="support" || stance==="heal") {
-      this.castSupport();
+      this.castSupport(this.activeAbility && ABILITIES[this.activeAbility]?.group && ["support","summon","bard"].includes(ABILITIES[this.activeAbility].group) ? this.activeAbility : undefined);
       return;
     }
     const melee=item(this,"melee");
@@ -394,40 +400,49 @@ export const combatMethods = {
       if(this.player.shieldTime<=0)this._clearShield();
     }
 
-    if(this.ally) {
-      const a=this.ally;
+    if(this.hymnTime>0) this.hymnTime=Math.max(0,this.hymnTime-dt);
+    for(const a of [...(this.allies||[])]) {
       a.life-=dt;
       a.cd-=dt;
-      let target=null,best=10;
+      let target=null,best=a.kind==="bonearcher"?14:10;
       for(const f of this.foes) {
         if(!f.alive)continue;
         const d=Math.hypot(f.x-a.x,f.z-a.z);
-        if(d<best && Math.hypot(f.x-this.player.x,f.z-this.player.z)<12){best=d;target=f;}
+        if(d<best && Math.hypot(f.x-this.player.x,f.z-this.player.z)<14){best=d;target=f;}
       }
       let tx,tz,stop;
-      if(target){tx=target.x;tz=target.z;stop=1.15;}
+      const reach=a.kind==="bonearcher"?7:1.6;
+      if(target){tx=target.x;tz=target.z;stop=a.kind==="bonearcher"?6:1.15;}
       else {
-        tx=this.player.x+Math.cos(this.player.yaw)*1.1+Math.sin(this.player.yaw)*0.2;
-        tz=this.player.z-Math.sin(this.player.yaw)*1.1+Math.cos(this.player.yaw)*0.2;
+        const k=(this.allies.indexOf(a)+1)*0.9;
+        tx=this.player.x+Math.cos(this.player.yaw+k)*1.3;
+        tz=this.player.z-Math.sin(this.player.yaw+k)*1.3;
         stop=0.5;
       }
       const dx=tx-a.x,dz=tz-a.z,d=Math.hypot(dx,dz);
-      if(Math.hypot(this.player.x-a.x,this.player.z-a.z)>14){a.x=this.player.x;a.z=this.player.z;}
+      if(Math.hypot(this.player.x-a.x,this.player.z-a.z)>16){a.x=this.player.x;a.z=this.player.z;}
       else if(d>stop) {
         const step=Math.min(d,dt*(target?4.2:5.8));
         const nx=a.x+dx/d*step,nz=a.z+dz/d*step;
         const mv=this._slideMove(a.x,a.z,nx-a.x,nz-a.z);a.x=mv.x;a.z=mv.z;
       }
-      if(target && best<1.6 && a.cd<=0) {
-        a.cd=0.9;
-        this._damageFoe(target,14,{companion:true});
-        this._burst(target.x,target.baseY,target.z,0xffdf85,6,0.18);
+      if(target && best<reach && a.cd<=0) {
+        a.cd=a.kind==="bonearcher"?1.3:0.9;
+        this._damageFoe(target,a.dmg,{companion:true});
+        if(a.kind==="wraith" && target.alive) target.slow=Math.max(target.slow||0,2);
+        if(a.kind==="bonearcher") {
+          const shot=this._effectSprite("proj_arrow",a.x,1.1,a.z,0xffffff,0.5,0.25,{});
+          shot.vx=(target.x-a.x)/0.25; shot.vz=(target.z-a.z)/0.25;
+        }
+        this._burst(target.x,target.baseY,target.z,a.kind==="wraith"?0xbfe6f4:0xffdf85,6,0.18);
       }
-      a.sprite.position.set(a.x,0.85+Math.abs(Math.sin(t*7))*0.06,a.z);
-      a.tag.position.set(a.x,1.95,a.z);
+      const bob=a.kind==="wraith"?0.25+Math.sin(t*3)*0.12:Math.abs(Math.sin(t*7))*0.06;
+      a.sprite.position.set(a.x,0.85+bob,a.z);
+      a.tag.position.set(a.x,1.95+(a.kind==="boneknight"?0.25:0),a.z);
       a.aura.position.set(a.x,0.06,a.z);
-      if(a.life<=0)this._clearAlly();
+      if(a.life<=0)this._removeAlly(a);
     }
+    this.ally=this.allies?.[0] || null;
 
     for(let i=this.effects.length-1;i>=0;i--) {
       const f=this.effects[i];
@@ -454,6 +469,7 @@ export const combatMethods = {
   _beginHeroAction(stance) {
     const load=this.loadout || {};
     let kind="melee", weapon=load.melee || "sword";
+    if(stance==="sword" && this.activeAbility && ABILITIES[this.activeAbility]?.group==="melee" && this.activeAbility!=="spellsword") weapon=this.activeAbility;
     if(stance==="ranged") {
       weapon=load.ranged || "bow";
       kind=weapon==="bow"?"bow":weapon==="crossbow"?"xbow":"throw";
@@ -461,15 +477,19 @@ export const combatMethods = {
       kind="cast"; weapon=load.magic || "fire";
     } else if(stance==="support" || stance==="heal") {
       kind="cast"; weapon=load.support || "heal";
+      if(this.activeAbility && ["support","summon","bard"].includes(ABILITIES[this.activeAbility]?.group)) weapon=this.activeAbility;
     }
     this.heroAction={kind, weapon, start:performance.now()/1000, dur: kind==="cast"?0.72:0.48};
     this.fpAction=this.heroAction;
   },
 
-  castSupport() {
+  castSupport(forcedId) {
     if(this.player.attackCooldown>0)return false;
     audio.unlock();
-    const s=item(this,"support");
+    let s=item(this,"support");
+    if(forcedId && ABILITIES[forcedId]) s={...ABILITIES[forcedId], cost: SUPPORT_COSTS[forcedId] ?? 20};
+    if(["summon","bonearcher","wraith","boneknight"].includes(s.id)) return this._summonAlly(s.id);
+    if(["hymn","charm","ward","dirge"].includes(s.id)) return this._singSong(s.id);
     const p=this.player;
     if(s.id==="heal" && p.hp>=p.maxHp) {
       this.cb.onToast?.("Your health is already full.");
@@ -551,15 +571,169 @@ export const combatMethods = {
     this.player.shieldPower=0;
   },
 
-  _clearAlly() {
-    if(!this.ally)return;
-    const a=this.ally;
+  _removeAlly(a) {
+    if(!a)return;
     for(const o of [a.sprite,a.tag,a.aura]) {
       this.worldGroup.remove(o);
       if(o===a.tag)o.material.map?.dispose();
       if(o===a.aura)o.geometry.dispose();
       o.material.dispose();
     }
+    this.allies=(this.allies||[]).filter(x=>x!==a);
+    this.ally=this.allies[0] || null;
+  },
+
+  _clearAlly() {
+    for(const a of [...(this.allies||[])]) this._removeAlly(a);
+    this.allies=[];
     this.ally=null;
   },
+
+  _summonAlly(kind) {
+    const p=this.player;
+    const cost=SUPPORT_COSTS[kind] ?? 30;
+    if(p.mp<cost) {
+      this.cb.onToast?.("Not enough magic. Wait a moment for it to refill.");
+      return false;
+    }
+    p.mp-=cost;
+    p.attackCooldown=0.35;
+    this._beginHeroAction("support");
+    this.cb.onWeaponAnimate?.("support");
+    this.allies ||= [];
+    const old=this.allies.find(a=>a.kind===kind);
+    if(old) this._removeAlly(old);
+    const defs={
+      summon:{name:"Friendly Skeleton",tint:0xffffff,scale:[1.2,1.65],dmg:14,aura:0xffd978},
+      bonearcher:{name:"Bone Archer",tint:0xd8c8a0,scale:[1.2,1.65],dmg:12,aura:0xc9a24a},
+      wraith:{name:"Wraith",tint:0x9fc4d8,scale:[1.25,1.75],dmg:11,aura:0x8fd0ea},
+      boneknight:{name:"Bone Knight",tint:0xb9c0c6,scale:[1.45,1.95],dmg:24,aura:0xd5dbe0},
+    };
+    const d=defs[kind];
+    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:this.spriteTextures.ally_skeleton,color:d.tint,transparent:true,alphaTest:0.1,opacity:kind==="wraith"?0.78:1}));
+    sprite.scale.set(d.scale[0],d.scale[1],1);
+    const tag=this._makeNameTag(d.name,100);
+    const aura=new THREE.Mesh(new THREE.RingGeometry(0.45,0.7,20),
+      new THREE.MeshBasicMaterial({color:d.aura,transparent:true,opacity:0.8,side:THREE.DoubleSide,depthWrite:false}));
+    aura.rotation.x=-Math.PI/2;
+    const n=this.allies.length;
+    const side=(n%2?1:-1)*(0.6+Math.floor(n/2)*0.8);
+    let x=p.x-Math.sin(p.yaw)*1.2+Math.cos(p.yaw)*side,z=p.z-Math.cos(p.yaw)*1.2-Math.sin(p.yaw)*side;
+    if(this._isSolidAt(x,z)){x=p.x;z=p.z;}
+    const a={kind,x,z,life:25,cd:0,dmg:d.dmg,sprite,tag,aura};
+    sprite.position.set(x,0.85,z);
+    tag.position.set(x,1.95,z);
+    aura.position.set(x,0.06,z);
+    this.worldGroup.add(sprite,tag,aura);
+    this.allies.push(a);
+    this.ally=this.allies[0];
+    audio.playSfx("fairy_refill_chime",0.8);
+    this._burst(x,1,z,d.aura,16,0.24);
+    this.cb.onToast?.(d.name+" rises to fight beside you for 25 seconds.");
+    this.cb.onHudUpdate?.(this.getHudState());
+    this.cb.onProgress?.("combat");
+    return true;
+  },
+
+  _singSong(id) {
+    const p=this.player;
+    const cost=SUPPORT_COSTS[id] ?? 15;
+    if(p.mp<cost) {
+      this.cb.onToast?.("Not enough magic. Wait a moment for it to refill.");
+      return false;
+    }
+    p.mp-=cost;
+    p.attackCooldown=0.35;
+    this._beginHeroAction("support");
+    this.cb.onWeaponAnimate?.("support");
+    audio.playSfx("fairy_refill_chime",0.9);
+    const notes=[0xd8b04a,0xc2557a,0x4a78b8,0x8a6fb0];
+    for(let i=0;i<14;i++) {
+      const an=i/14*Math.PI*2;
+      this._effectSprite("fx_orb",p.x+Math.cos(an)*1.2,p.y+0.6+(i%4)*0.35,p.z+Math.sin(an)*1.2,notes[i%4],0.3,1.1,{vy:0.9});
+    }
+    if(id==="hymn") {
+      this.hymnTime=30;
+      this._burst(p.x,p.y+1.2,p.z,0xd8b04a,16,0.24);
+      this.cb.onToast?.("Battle Hymn! Your attacks hit harder for 30 seconds.");
+    } else if(id==="charm") {
+      let calmed=0;
+      for(const f of this.foes) {
+        if(f.alive && Math.hypot(f.x-p.x,f.z-p.z)<8) { f.stun=Math.max(f.stun||0,6); calmed++; }
+      }
+      let warmed=0;
+      for(const n of this.npcs||[]) {
+        if(Math.hypot(n.x-p.x,n.z-p.z)<10) {
+          const m=getNpcMood(n.profile.id,n.profile.baseMood,this.isKitPlay);
+          setNpcMood(n.profile.id,Math.min(100,m+15),this.isKitPlay);
+          this.refreshNpcSprite?.(n.profile.id,Math.min(100,m+15));
+          warmed++;
+        }
+      }
+      this.cb.onToast?.("Charm Ballad! "+(warmed?"Neighbors smile warmly. ":"")+(calmed?"Nearby foes are calmed.":""));
+    } else if(id==="ward") {
+      this._clearShield();
+      p.shieldTime=18;
+      p.shieldPower=60;
+      const geo=new THREE.SphereGeometry(1.15,12,8);
+      const mat=new THREE.MeshBasicMaterial({color:0xd8b04a,transparent:true,opacity:0.38,wireframe:true,depthWrite:false});
+      this.shield=new THREE.Mesh(geo,mat);
+      this.shield.position.set(p.x,p.y+0.9,p.z);
+      this.worldGroup.add(this.shield);
+      this.cb.onToast?.("Ward Chant! A musical barrier shields you for 18 seconds.");
+    } else if(id==="dirge") {
+      let count=0;
+      for(const f of this.foes) {
+        if(f.alive && Math.hypot(f.x-p.x,f.z-p.z)<6) { count++; this._damageFoe(f,20,{companion:true}); }
+      }
+      this._burst(p.x,p.y+0.8,p.z,0x5b4a78,22,0.34);
+      this.cb.onToast?.(count?"Dirge of Ruin! The dark chord strikes nearby foes.":"Dirge of Ruin echoes around you.");
+    }
+    this.cb.onHudUpdate?.(this.getHudState());
+    this.cb.onProgress?.("combat");
+    return true;
+  },
+
+  // ------------------------------------------------------------ HUD slots
+  setHudSlot(i,id) {
+    if(!(i>=0 && i<4) || !ABILITIES[id]) return false;
+    this.hudSlots=cleanHudSlots(this.hudSlots);
+    this.hudSlots[i]=id;
+    if(this.activeHudSlot===i) this.selectHudSlot(i,false);
+    this.cb.onHudUpdate?.(this.getHudState());
+    this.cb.onProgress?.("loadout");
+    return true;
+  },
+
+  // Make slot i the active action without performing it.
+  selectHudSlot(i,notify=true) {
+    this.hudSlots=cleanHudSlots(this.hudSlots);
+    i=Math.max(0,Math.min(3,i|0));
+    this.activeHudSlot=i;
+    const id=this.hudSlots[i];
+    this.activeAbility=id;
+    const g=ABILITIES[id].group;
+    if(g==="melee" && id!=="spellsword") this.loadout.melee=id;
+    if(g==="ranged") this.loadout.ranged=id;
+    if(g==="magic") this.loadout.magic=id;
+    if(g==="support") this.loadout.support=id;
+    this.player.stance=abilityStance(id);
+    if(notify) this.cb.onHudUpdate?.(this.getHudState());
+    this.cb.onProgress?.("loadout");
+  },
+
+  // Tap a HUD slot: select it and perform its exact ability.
+  useHudSlot(i) {
+    this.selectHudSlot(i,false);
+    this.attackOrCast();
+    this.cb.onHudUpdate?.(this.getHudState());
+  },
+
+  resetHudSlots() {
+    this.hudSlots=defaultHudSlots();
+    this.activeHudSlot=0;
+    this.selectHudSlot(0,false);
+  },
 };
+
+export const SUPPORT_COSTS = { heal:20, shield:20, summon:30, tornado:25, bonearcher:30, wraith:35, boneknight:40, hymn:15, charm:15, ward:20, dirge:20 };
