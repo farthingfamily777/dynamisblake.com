@@ -262,6 +262,7 @@ export class DialogueSystem {
     }
     if (status === "ready") {
       st.quests[p.id] = "done";
+      if (!this.isKitPlay) window.__CASA__?.engine?.addReputation?.(2);
       st.coins = safeInt(st.coins + p.favor.coins);
       st.xp = safeInt(st.xp + p.favor.xp);
       savePlayerState(st, this.isKitPlay);

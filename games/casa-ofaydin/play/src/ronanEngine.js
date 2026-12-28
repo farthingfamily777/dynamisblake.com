@@ -496,7 +496,8 @@ export const ronanMethods = {
       const serial = (st.contracts.serial || 0) * 3 + i;
       const rng = mulberry32(buildingSeed(seed, "contract_" + id + "_" + serial + "_" + (st.contracts.done.length)));
       const place = towns[Math.floor(rng() * towns.length)];
-      const reward = safeInt(20 + Math.floor(rng() * 30) + rank * 10);
+      const baseReward = safeInt(20 + Math.floor(rng() * 30) + rank * 10);
+      const reward = this.openWorld && this.scaledRewardForLevel ? this.scaledRewardForLevel(baseReward) : baseReward;
       let title, kind;
       if (id === "rcc") {
         const kinds = [["trade", "Deliver trade goods"], ["enforcement", "Guard a company caravan"], ["heist", "Recover a stolen ledger"]];
@@ -573,6 +574,7 @@ export const ronanMethods = {
         hp: def.hp, maxHp: def.hp, alive: true, hitFlash: 0, attackTimer: 0, phase: 1, sprite, contractTarget: true };
       this.contractTargets.push(foe);
       this.foes.push(foe);
+      this.scaleFoe?.(foe);
     }
   },
 
@@ -608,6 +610,7 @@ export const ronanMethods = {
     const doneForGuild = st.contracts.done.filter((d) => d.guild === c.guild).length;
     st.guilds[c.guild] = clamp(1 + Math.floor(doneForGuild / 2), 1, GUILDS[c.guild].ranks.length);
     savePlayerState(st, this.isKitPlay);
+    this.addReputation?.(2);
     audio.playSfx("coin", 0.9);
     const newRank = st.guilds[c.guild];
     this.cb.onToast?.("Contract complete! +" + c.reward + " gold." + (newRank > rank ? " Rank up: " + GUILDS[c.guild].ranks[newRank - 1] + "!" : ""));
@@ -693,3 +696,9 @@ void BUILDING_TYPES;
 void settlementAlignment;
 void SHOP_GOODS;
 export { SHOP_GOODS };
+
+ronanMethods.scaledRewardForLevel = function (base) {
+  const st = getPlayerState(this.isKitPlay);
+  const level = Math.max(1, safeInt(st.level || 1));
+  return Math.max(1, safeInt(Math.round(base * (1 + 0.12 * (level - 1)))));
+};

@@ -6,6 +6,7 @@ import { getNpcMood, rollNpcProfile } from "./backstories.js";
 import { citizenLook, moodToIndex } from "./faces.js";
 import { renderCharacter, dressNpc } from "./hero.js";
 import { placeHubBuildings, placeTownBuildings, loreTopics } from "./ronan.js";
+import { caveForChunk, carveCave } from "./realm.js";
 
 export const CHUNK = 32;
 export const DEFAULT_SEED = 12345;
@@ -389,7 +390,10 @@ export class OpenWorld {
           if (!this.chunks.has(k)) { this.dataCache.delete(k); break; }
         }
       }
-      this.dataCache.set(key, generateChunk(this.seed, cx, cz));
+      const d = generateChunk(this.seed, cx, cz);
+      const cave = caveForChunk(this.seed, d);
+      if (cave) carveCave(d, cave);
+      this.dataCache.set(key, d);
     }
     return this.dataCache.get(key);
   }
@@ -527,6 +531,7 @@ export class OpenWorld {
       };
       chunk.foes.push(obj);
       e.foes.push(obj);
+      e.scaleFoe?.(obj);
     }
     e.worldGroup.add(group);
     this.chunks.set(key, chunk);

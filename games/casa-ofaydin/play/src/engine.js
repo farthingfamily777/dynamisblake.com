@@ -12,6 +12,7 @@ import { adventureMethods } from "./adventure.js";
 import { formationMethods } from "./formation.js";
 import { collisionMethods, ACTOR_RADIUS } from "./collision.js";
 import { ronanMethods } from "./ronanEngine.js";
+import { realmEngineMethods } from "./realmEngine.js";
 
 const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
 const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
@@ -472,6 +473,7 @@ export class CasaEngine {
     }
     this.initAdventure();
     this.initRonan();
+    this.initRealm?.();
     this._updateCamera(0);
     this._drawMinimap();
     this.cb.onHudUpdate?.(this.getHudState());
@@ -655,8 +657,9 @@ export class CasaEngine {
 
       const st = getPlayerState(this.isKitPlay);
       const prevLevel = st.level;
-      st.xp = safeInt(st.xp + foe.def.xp);
-      st.coins = safeInt(st.coins + foe.def.coins);
+      const killReward = this.openWorld && !this.isKitPlay && this.scaledKillRewards ? this.scaledKillRewards(foe) : { xp: foe.def.xp, coins: foe.def.coins };
+      st.xp = safeInt(st.xp + killReward.xp);
+      st.coins = safeInt(st.coins + killReward.coins);
       st.foesDefeated = safeInt(st.foesDefeated + 1);
       // Mark any active clear_pests quest ready!
       for (const npc of this.npcs) {
@@ -669,10 +672,11 @@ export class CasaEngine {
       this.cb.onProgress?.("combat");
       if (saved.level > prevLevel) {
         audio.playSfx("level_up_fanfare", 0.9);
-        this.cb.onToast?.(`Level ${saved.level}! +${foe.def.xp} XP, +${foe.def.coins} coins`);
+        this.cb.onToast?.(`Level ${saved.level}! +${killReward.xp} XP, +${killReward.coins} coins`);
       } else {
-        this.cb.onToast?.(`Defeated ${foe.def.label}! +${foe.def.xp} XP, +${foe.def.coins} coins`);
+        this.cb.onToast?.(`Defeated ${foe.def.label}! +${killReward.xp} XP, +${killReward.coins} coins`);
       }
+      this.onFoeDefeatedForQuests?.();
     }
   }
 
@@ -871,7 +875,8 @@ export class CasaEngine {
         if (foe.attackTimer <= 0 && this.player.invulnTimer <= 0 && !(foe.stun > 0)) {
           foe.attackTimer = 1.35;
           this.player.invulnTimer = 0.65;
-          let damage = foe.def.dmg;
+          let damage = foe.scaledDmg ?? foe.def.dmg;
+          if (this.incomingDamage) damage = this.incomingDamage(damage);
           if (this.player.shieldTime > 0) {
             const absorbed = Math.min(this.player.shieldPower, damage);
             this.player.shieldPower -= absorbed;
@@ -964,6 +969,7 @@ export class CasaEngine {
     }
     this._updateAdventure?.(dt, t);
     this.updateRonan?.();
+    this.updateRealm?.(dt);
     this._updateCamera(t);
     this._mapTimer = (this._mapTimer || 0) - dt;
     if (this._mapTimer <= 0) {
@@ -1144,4 +1150,4 @@ export class CasaEngine {
   }
 }
 
-Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods);
+Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods, realmEngineMethods);

@@ -8,6 +8,7 @@ import { getHero, saveHero, sanitizeHero } from "./hero.js";
 import { storageGet, storageSet, safeInt, safeText, clamp } from "./utils.js";
 import { buildMainLaterEarthWorld } from "./worldData.js";
 import { ronanUIMethods } from "./ronanUI.js";
+import { realmUIMethods } from "./realmUI.js";
 
 export const SAVE_KEY="casa_remake_world_v1";
 const $=id=>document.getElementById(id);
@@ -51,6 +52,7 @@ export class AdventureUI {
     this._buildMenu();
     this._buildTalk();
     this.buildRonanUI();
+    this.buildRealmUI();
 
     window.addEventListener("pagehide",()=>this.save());
     document.addEventListener("visibilitychange",()=>{if(document.hidden)this.save();});
@@ -238,6 +240,7 @@ export class AdventureUI {
     this.refreshDoorPrompt?.();
     this.pick.classList.toggle("hidden",!canPick);
     if(canPick)setText(this.pick,"Pickpocket "+n.profile.name);
+    this.refreshRealmHud?.();
   }
 
   openArsenal(which="all") {
@@ -332,10 +335,20 @@ export class AdventureUI {
   }
 
   refreshTitle() {
+    // Character slots: the active slot mirrors the legacy save key.
+    if(this.slotList) {
+      const slots=this.readSlots();
+      const a=this.activeSlot();
+      this.selectedSlot=a;
+      const ss=slots[a];
+      const legacy=this.getSave();
+      if(ss && ss.player && !legacy){ try{ localStorage.setItem(SAVE_KEY,JSON.stringify(ss)); }catch{} }
+    }
     const s=this.getSave();
     this.continueBtn.classList.toggle("hidden",!s);
     this.confirm.classList.add("hidden");
     if(s)this.seedInput.value=String(cleanSeed(s.seed));
+    this.refreshTitleSlots?.();
   }
 
   _enter() {
@@ -365,6 +378,7 @@ export class AdventureUI {
     const world=prepareVillage(buildMainLaterEarthWorld(),s);
     this.e.loadLevel(world,{isKitPlay:false});
     this._enter();
+    this.applyNewGameDifficulty?.();
     this.save();
     this.ctx.toast("World Seed: "+s);
   }
@@ -444,6 +458,7 @@ export class AdventureUI {
       if(manual)this.ctx.toast("Could not save progress on this device.");
       return false;
     }
+    this.afterSave?.();
     if(manual)this.ctx.toast("Progress saved.");
     return true;
   }
@@ -503,6 +518,7 @@ export class AdventureUI {
     setText(this.menuBounty,"Bounty: "+b+"c");
     $("btn-save-progress").disabled=!e.openWorld || e.isKitPlay;
     this.menuSaveStatus.classList.add("hidden");
+    this.refreshRealmMenu?.();
 
     const pack=st.pack||[];
     setText($("menu-pack-title"),"Pack ("+safeInt(pack.length)+")");
@@ -688,5 +704,5 @@ export class AdventureUI {
     return true;
   }
 }
-Object.assign(AdventureUI.prototype, ronanUIMethods);
+Object.assign(AdventureUI.prototype, ronanUIMethods, realmUIMethods);
 void storageSet;

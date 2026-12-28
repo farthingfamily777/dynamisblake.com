@@ -198,6 +198,7 @@ export const adventureMethods = {
     const st=getPlayerState(this.isKitPlay);
     st.bounty=safeInt(clamp((st.bounty||0)+amount,0,99999));
     savePlayerState(st,this.isKitPlay);
+    if(amount>0)this.addReputation?.(-5);
     this.cb.onAdventure?.();
     this.cb.onProgress?.("bounty");
     return st.bounty;

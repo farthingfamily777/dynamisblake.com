@@ -54,7 +54,7 @@ html, body {
 #fp-weapon-layer {
   position: fixed;
   right: 16%;
-  bottom: 92px;
+  bottom: 100px;
   pointer-events: none;
   z-index: 4;
   display: flex;
@@ -1421,3 +1421,144 @@ body.big-text .place-banner span { font-size: 15px; }
 .guild-rank { font-weight: 700; }
 .council-row { padding: 3px 6px; }
 #council-seats summary { cursor: pointer; font-weight: 800; }
+
+/* Infinite Replayability RPG: compass, world map, quests, court, survival, slots */
+#realm-compass {
+  position: fixed;
+  top: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(392px, calc(100vw - 16px));
+  height: 34px;
+  z-index: 13;
+  pointer-events: none;
+  line-height: 0;
+}
+#realm-compass-canvas { width: 100%; height: 100%; display: block; image-rendering: auto; border-radius: 6px; }
+body.realm-hud #stealth-meter { top: 160px; }
+body.realm-hud #hud-toast { top: 206px; }
+@media (min-width: 820px) {
+  #realm-compass { top: 8px; width: 460px; height: 38px; }
+  body.realm-hud #stealth-meter { top: 54px; }
+  body.realm-hud #hud-toast { top: 124px; }
+}
+#btn-map { min-width: 64px; }
+.minimap-box { position: relative; }
+.minimap-north {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff6de;
+  background: rgba(24, 18, 12, 0.8);
+  font-weight: 900;
+  font-size: 11px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.rep-badge {
+  background: #1f3d5c;
+  color: #fff3d4;
+  border: 2px solid #8fc1ea;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-weight: 800;
+  font-size: .9em;
+}
+#survival-meters {
+  position: fixed;
+  left: 10px;
+  bottom: 100px;
+  width: 166px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 6px;
+  background: rgba(28, 22, 16, 0.86);
+  border: 2px solid #d9a12b;
+  border-radius: 6px;
+  z-index: 12;
+  pointer-events: none;
+}
+.surv-row { display: flex; align-items: center; gap: 6px; }
+.surv-lbl { color: #fff3d4; font-weight: 800; font-size: 12px; width: 40px; }
+.surv-track { flex: 1; height: 10px; background: #2a2018; border: 1px solid #6b5436; border-radius: 4px; overflow: hidden; }
+.surv-fill { height: 100%; width: 100%; }
+.surv-fill.hunger { background: #e0a030; }
+.surv-fill.thirst { background: #3f9fe0; }
+#survival-meters.low { border-color: #ff8a6a; }
+body.big-text .surv-lbl { font-size: 14px; }
+@media (min-width: 820px) {
+  #survival-meters { width: 200px; bottom: 104px; }
+}
+.well-prompt { background: linear-gradient(180deg, #2f6f9f, #1f4a6e) !important; color: #fff6e2 !important; }
+
+.world-map-wrap { width: 100%; line-height: 0; }
+.world-map-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border: 3px solid #5a3e24;
+  border-radius: 6px;
+  background: #1c2818;
+}
+#extra-panel.world-map-panel, .extra-panel { }
+.modal-overlay[data-kind="map"] .extra-panel { width: min(760px, 100%); }
+.map-quest-list { display: flex; flex-direction: column; gap: 4px; }
+.map-quest-row, .quest-head { display: flex; align-items: center; gap: 8px; }
+.quest-num {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  border: 2px solid #241911;
+  color: #1a120b;
+  font-weight: 900;
+}
+.map-legend { border: 2px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--panel-alt); }
+.legend-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.legend-item { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.legend-item span { overflow-wrap: anywhere; line-height: 1.25; }
+.legend-icon { width: 30px; height: 30px; flex: none; }
+@media (min-width: 700px) { .legend-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.court-head { display: flex; align-items: center; gap: 10px; }
+.court-symbol { width: 48px; height: 48px; flex: none; }
+.court-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.court-id strong { color: #5a3e24; }
+.court-realms .legend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.journal-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.journal-tabs button { padding-left: 4px; padding-right: 4px; }
+
+.slots-box { display: flex; flex-direction: column; gap: 6px; }
+.slots-title { text-align: center; }
+.slot-list { display: flex; flex-direction: column; gap: 5px; }
+.slot-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  line-height: 1.35;
+  text-align: left;
+  background: var(--panel-alt);
+  color: var(--ink);
+  border: 2px solid var(--border);
+  padding: 5px 8px;
+}
+.slot-btn.selected, .diff-btn.selected { border-color: #b8860b; background: #ffe9a8; box-shadow: inset 0 0 0 2px #d9a12b; }
+.slot-btn span { font-size: .86em; }
+.diff-list { display: flex; flex-direction: column; gap: 4px; }
+.diff-btn { background: var(--panel-alt); color: var(--ink); border: 2px solid var(--border); text-align: left; padding: 5px 8px; }
+.diff-about { font-size: .9em; }
+.diff-card.selected, .slot-card.selected { border-color: #b8860b; box-shadow: inset 0 0 0 2px #d9a12b; }
+#menu-realm { display: flex; flex-direction: column; gap: 3px; }
+
+
+body.realm-hud .minimap-box { pointer-events: auto; cursor: pointer; }
+
+#court-speaker .guild-name { color: #6b3f12; }

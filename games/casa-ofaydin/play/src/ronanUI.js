@@ -155,6 +155,7 @@ export const ronanUIMethods = {
         this.renderService(svc);
       }, "btn-bless"));
     }
+    this.addSurvivalServices?.(svc);
     if (this.serviceMessage) this.box(this.serviceMessage, "info-box", "service-message");
     this.panel.appendChild(button("Close", "btn-wood", () => this.close(), "extra-close"));
   },
