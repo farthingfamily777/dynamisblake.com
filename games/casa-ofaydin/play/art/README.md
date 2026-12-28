@@ -4,6 +4,7 @@ Every texture, 2D sprite, and modular character face in Casa O'Faydin loads dire
 
 ## 1. `art/textures/` (32x32 tileable pixel-art blocks)
 - `grass.png` — Grass top
+- `meadow.png` — Flowering meadow grass
 - `grass_side.png` — Grass overhang + dirt side
 - `dirt.png` — Dirt / earth
 - `cobble.png` — Cobblestone road

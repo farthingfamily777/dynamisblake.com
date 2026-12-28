@@ -4,6 +4,7 @@ export const GRID_SIZE = 32;
 
 export const BLOCK_CATALOG = [
   { id: "grass", label: "Grass", solid: false, height: 0, color: "#4e9e40" },
+  { id: "meadow", label: "Meadow", solid: false, height: 0, color: "#83b94b" },
   { id: "dirt", label: "Dirt", solid: false, height: 0, color: "#7e5636" },
   { id: "cobble", label: "Cobble", solid: false, height: 0, color: "#888682" },
   { id: "sand", label: "Sand", solid: false, height: 0, color: "#e2cc92" },

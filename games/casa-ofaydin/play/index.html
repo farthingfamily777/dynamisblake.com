@@ -91,7 +91,6 @@
 
     <!-- Bottom-Right: Stance + Attack/Cast + Jump -->
     <div id="hud-actions">
-      <button id="btn-stance" type="button" class="act-btn stance-btn">Sword</button>
       <button id="btn-attack" type="button" class="act-btn attack-btn">Strike</button>
       <button id="btn-jump" type="button" class="act-btn jump-btn">Jump</button>
     </div>
@@ -175,17 +174,15 @@
 
       <div class="wheel-stage">
         <div class="wheel-svg-box">
-          <svg id="wheel-svg" viewBox="0 0 180 180" width="152" height="152" aria-label="Persuasion wheel"></svg>
+          <svg id="wheel-svg" viewBox="0 0 480 410" aria-label="Persuasion wheel"></svg>
         </div>
-        <div class="wheel-btn-grid">
-          <button id="btn-w-admire" type="button" class="wheel-act-btn act-admire">Admire</button>
-          <button id="btn-w-joke" type="button" class="wheel-act-btn act-joke">Joke</button>
-          <button id="btn-w-coerce" type="button" class="wheel-act-btn act-coerce">Coerce</button>
-          <button id="btn-w-boast" type="button" class="wheel-act-btn act-boast">Boast</button>
-        </div>
+        <div id="wheel-tip" class="wheel-tip">Put big wedges on what they like, small ones on what they dislike.</div>
+        <div id="wheel-cue" class="wheel-tip"></div>
       </div>
 
       <div id="wheel-feedback" class="wheel-feedback-box">Choose a wedge to shift their mood.</div>
+
+      <div id="wheel-coins" class="wheel-tip"></div>
 
       <div class="wheel-footer">
         <button id="btn-wheel-rotate" type="button" class="btn-stone">Rotate</button>

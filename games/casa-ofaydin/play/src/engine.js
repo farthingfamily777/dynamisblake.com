@@ -3,9 +3,13 @@ import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { createCitizenSpriteCanvas } from "./faces.js";
 import { getHero, renderCharacter } from "./hero.js";
-import { getNpcMood, getPlayerState, rollNpcProfile, savePlayerState } from "./backstories.js";
+import { getNpcMood, getPlayerState, peekPlayerState, rollNpcProfile, savePlayerState } from "./backstories.js";
 import { BLOCK_CATALOG, FOE_CATALOG, GRID_SIZE, PROP_CATALOG } from "./worldData.js";
 import { clamp, safeInt } from "./utils.js";
+import { OpenWorld } from "./openworld.js";
+import { combatMethods, COMBAT_TEXTURES, defaultLoadout } from "./combat.js";
+import { adventureMethods } from "./adventure.js";
+import { formationMethods } from "./formation.js";
 
 const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
 const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
@@ -14,6 +18,7 @@ const FOE_MAP = Object.fromEntries(FOE_CATALOG.map((f) => [f.id, f]));
 const TEXTURE_PATHS = {
   grass: "art/textures/grass.png",
   grass_side: "art/textures/grass_side.png",
+  meadow: "art/textures/meadow.png",
   dirt: "art/textures/dirt.png",
   cobble: "art/textures/cobble.png",
   stone: "art/textures/stone.png",
@@ -90,6 +95,9 @@ export class CasaEngine {
       stepTimer: 0,
     };
 
+    this.loadout = defaultLoadout();
+    this.openWorld = null;
+    this.effects = [];
     this.heroSprite = null;
     this.npcs = [];
     this.foes = [];
@@ -132,6 +140,9 @@ export class CasaEngine {
     for (const [k, url] of Object.entries(FX_PATHS)) {
       this.spriteTextures[k] = this._loadPixelTex(url);
     }
+    for (const [k, url] of Object.entries(COMBAT_TEXTURES)) {
+      this.spriteTextures[k] = this._loadPixelTex(url);
+    }
     for (const p of PROP_CATALOG) {
       this.spriteTextures[`prop_${p.id}`] = this._loadPixelTex(p.sprite);
     }
@@ -161,6 +172,8 @@ export class CasaEngine {
         this.cycleStance();
       } else if (code === "KeyV") {
         this.toggleCameraMode();
+      } else if ((code === "ShiftLeft" || code === "ShiftRight" || code === "KeyC") && !e.repeat) {
+        this.toggleSneak();
       }
     });
     window.addEventListener("keyup", (e) => {
@@ -216,6 +229,12 @@ export class CasaEngine {
 
   clearWorld() {
     this._disposeHeroTextures();
+    if (this.openWorld) {
+      this.openWorld.dispose();
+      this.openWorld = null;
+    }
+    this.resetCombat();
+    this.nearestNpc = null;
     while (this.worldGroup.children.length > 0) {
       const child = this.worldGroup.children[0];
       this.worldGroup.remove(child);
@@ -268,11 +287,11 @@ export class CasaEngine {
             ]
           : new THREE.MeshLambertMaterial({
               map: topTex,
-              transparent: type === "water",
-              opacity: type === "water" ? 0.88 : 1,
+              transparent: false,
+              opacity: 1,
             });
       const mesh = new THREE.InstancedMesh(tileGeo, mats, coords.length);
-      const yPos = type === "water" ? -0.34 : -0.25;
+      const yPos = -0.25;
       coords.forEach(([x, z], idx) => {
         dummy.position.set(x + 0.5, yPos, z + 0.5);
         dummy.scale.set(1, 1, 1);
@@ -428,6 +447,17 @@ export class CasaEngine {
     this.player.mp = this.player.maxMp;
     this.player.stamina = this.player.maxStamina;
 
+    if (levelData.openWorld && !isKitPlay) {
+      this.villageSolids = this.solidCircles.slice();
+      this.openWorld = new OpenWorld(this, levelData);
+      this.openWorld.update(true);
+      this.scene.fog.near = 20;
+      this.scene.fog.far = 38;
+    } else {
+      this.scene.fog.near = 18;
+      this.scene.fog.far = 44;
+    }
+    this.initAdventure();
     this._updateCamera(0);
     this._drawMinimap();
     this.cb.onHudUpdate?.(this.getHudState());
@@ -510,7 +540,7 @@ export class CasaEngine {
 
   refreshNpcSprite(npcId, newMood) {
     const npc = this.npcs.find((n) => n.profile.id === npcId);
-    if (!npc) return;
+    if (!npc || npc.guard) return;
     const canvas = createCitizenSpriteCanvas(npc.profile.seed, newMood);
     const newTex = new THREE.CanvasTexture(canvas);
     newTex.magFilter = THREE.NearestFilter;
@@ -521,12 +551,13 @@ export class CasaEngine {
     npc.sprite.material.needsUpdate = true;
 
     // Update name tag border color
-    this.worldGroup.remove(npc.tagSprite);
+    const tagParent = npc.tagSprite.parent || this.worldGroup;
+    tagParent.remove(npc.tagSprite);
     npc.tagSprite.material.map.dispose();
     npc.tagSprite.material.dispose();
     npc.tagSprite = this._makeNameTag(npc.profile.name, newMood);
     npc.tagSprite.position.set(npc.x, 1.98, npc.z);
-    this.worldGroup.add(npc.tagSprite);
+    tagParent.add(npc.tagSprite);
 
     // Celebratory or fiery pixel sparks!
     this.spawnBurst(npc.x, 1.3, npc.z, newMood >= 70 ? "spark" : "hit", 10, newMood >= 70 ? 0xffeb70 : 0xff7048);
@@ -570,20 +601,6 @@ export class CasaEngine {
     this.cb.onHudUpdate?.(this.getHudState());
   }
 
-  cycleStance() {
-    const pState = getPlayerState(this.isKitPlay);
-    const list = pState.spellswordUnlocked ? ["sword", "magic", "spellsword"] : ["sword", "magic"];
-    const idx = list.indexOf(this.player.stance);
-    this.player.stance = list[(idx + 1) % list.length];
-    audio.playSfx("ui_click", 0.8);
-    this.cb.onHudUpdate?.(this.getHudState());
-  }
-
-  setStance(stance) {
-    this.player.stance = stance;
-    this.cb.onHudUpdate?.(this.getHudState());
-  }
-
   jump() {
     if (!this.player.grounded || this.player.stamina < 8) return;
     this.player.vy = 6.9; // Bouncy, joyful jump!
@@ -594,82 +611,13 @@ export class CasaEngine {
     this.cb.onHudUpdate?.(this.getHudState());
   }
 
-  attackOrCast() {
-    if (this.player.attackCooldown > 0) return;
-    audio.unlock();
-    const stance = this.player.stance;
-    this.player.attackCooldown = 0.36;
-
-    const doSword = stance === "sword" || stance === "spellsword";
-    const doMagic = (stance === "magic" || stance === "spellsword") && this.player.mp >= 10;
-
-    this.cb.onWeaponAnimate?.(stance);
-
-    const fx = -Math.sin(this.player.yaw);
-    const fz = -Math.cos(this.player.yaw);
-
-    if (doSword) {
-      audio.playSfx("sword_swing", 0.85);
-      this.player.stamina = Math.max(0, this.player.stamina - 6);
-      // Generous vertical auto-aim melee arc
-      const hitX = this.player.x + fx * 1.45;
-      const hitZ = this.player.z + fz * 1.45;
-      this.spawnBurst(hitX, this.player.y + 1.15, hitZ, "spark", 6, 0xffe484);
-
-      for (const foe of this.foes) {
-        if (!foe.alive) continue;
-        const dx = foe.x - this.player.x;
-        const dz = foe.z - this.player.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 2.85) {
-          const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
-          if (dot > 0.25 || dist < 1.3) {
-            this._damageFoe(foe, 18);
-          }
-        }
-      }
+  _damageFoe(foe, dmg, opts = {}) {
+    if (!opts.companion && this.player.sneaking && (opts.sneak ?? (this.updateStealth() === "Hidden"))) {
+      dmg *= 2;
+      this.cb.onToast?.("2× Sneak Attack!");
+      this.alertTime = 2;
+      this.stealth = "Detected";
     }
-
-    if (doMagic) {
-      audio.playSfx("lux_spell", 0.85);
-      this.player.mp = Math.max(0, this.player.mp - 10);
-      // Generous auto-aim toward closest visible foe in front!
-      let dirX = fx;
-      let dirZ = fz;
-      let bestScore = 999;
-      for (const foe of this.foes) {
-        if (!foe.alive) continue;
-        const dx = foe.x - this.player.x;
-        const dz = foe.z - this.player.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 13) {
-          const dot = (dx * fx + dz * fz) / Math.max(0.01, dist);
-          if (dot > 0.45 && dist < bestScore) {
-            bestScore = dist;
-            dirX = dx / dist;
-            dirZ = dz / dist;
-          }
-        }
-      }
-      const mat = new THREE.SpriteMaterial({ map: this.spriteTextures.magic, transparent: true });
-      const spr = new THREE.Sprite(mat);
-      spr.scale.set(0.65, 0.65, 1);
-      spr.position.set(this.player.x + dirX * 0.7, this.player.y + 1.25, this.player.z + dirZ * 0.7);
-      this.worldGroup.add(spr);
-      this.projectiles.push({
-        sprite: spr,
-        vx: dirX * 13,
-        vz: dirZ * 13,
-        life: 1.4,
-        dmg: 22,
-      });
-      this.spawnBurst(spr.position.x, spr.position.y, spr.position.z, "magic", 5, 0x70dcff);
-    }
-
-    this.cb.onHudUpdate?.(this.getHudState());
-  }
-
-  _damageFoe(foe, dmg) {
     foe.hp -= dmg;
     foe.hitFlash = 0.22;
     foe.sprite.material.color.setHex(0xff8060);
@@ -693,7 +641,9 @@ export class CasaEngine {
           st.quests[npc.profile.id] = "ready";
         }
       }
+      if (this.openWorld) this.openWorld.defeated.add(foe.id);
       const saved = savePlayerState(st, this.isKitPlay);
+      this.cb.onProgress?.("combat");
       if (saved.level > prevLevel) {
         audio.playSfx("level_up_fanfare", 0.9);
         this.cb.onToast?.(`Level ${saved.level}! +${foe.def.xp} XP, +${foe.def.coins} coins`);
@@ -723,16 +673,43 @@ export class CasaEngine {
         maxLife: 0.65,
       });
     }
-    // Brief dynamic flash light
-    if (this.flashLights.length < 4) {
-      const pl = new THREE.PointLight(lightHex, 2.2, 7, 2);
-      pl.position.set(x, y, z);
-      this.worldGroup.add(pl);
-      this.flashLights.push({ light: pl, life: 0.22 });
+    // Reuse one light to keep rendering stable on phones.
+    this._flash(x, y, z, lightHex);
+  }
+
+  _wallAt(x, z) {
+    if (this.openWorld) {
+      const w = this.openWorld.tile(x, z).wall;
+      return Boolean(w && w !== "door");
     }
+    const size = this.level?.size || GRID_SIZE;
+    if (x < 0 || z < 0 || x >= size || z >= size) return true;
+    const w = this.level.walls[Math.floor(z)]?.[Math.floor(x)];
+    return Boolean(w && w !== "door");
+  }
+
+  _groundAt(x, z) {
+    if (this.openWorld) return this.openWorld.tile(x, z).ground;
+    const gx = clamp(Math.floor(x), 0, GRID_SIZE - 1);
+    const gz = clamp(Math.floor(z), 0, GRID_SIZE - 1);
+    return this.level?.ground[gz]?.[gx] || "grass";
   }
 
   _isSolidAt(x, z) {
+    if (this.openWorld) {
+      if (this._wallAt(x, z)) return true;
+      const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const ax = cx + dx, az = cz + dz;
+        let list;
+        if (ax === 0 && az === 0) list = this.villageSolids || [];
+        else list = this.openWorld.chunks.get(ax + "," + az)?.solids || [];
+        for (const c of list) {
+          if (Math.hypot(x - c.x, z - c.z) < c.r + 0.28) return true;
+        }
+      }
+      return false;
+    }
     const size = this.level?.size || GRID_SIZE;
     if (x < 0.7 || z < 0.7 || x > size - 0.7 || z > size - 0.7) return true;
     const gx = Math.floor(x);
@@ -765,7 +742,7 @@ export class CasaEngine {
       moveRight /= mag;
     }
 
-    const speed = 5.4;
+    const speed = this.player.sneaking ? 2.6 : 5.4;
     const sinY = Math.sin(this.player.yaw);
     const cosY = Math.cos(this.player.yaw);
     const vx = (-sinY * moveFwd + cosY * moveRight) * speed;
@@ -784,11 +761,9 @@ export class CasaEngine {
     if (mag > 0.2 && this.player.grounded) {
       this.player.stepTimer -= dt;
       if (this.player.stepTimer <= 0) {
-        this.player.stepTimer = 0.38;
-        const gx = clamp(Math.floor(this.player.x), 0, GRID_SIZE - 1);
-        const gz = clamp(Math.floor(this.player.z), 0, GRID_SIZE - 1);
-        const tile = this.level?.ground[gz]?.[gx] || "grass";
-        audio.playSfx(tile === "cobble" ? "footstep_stone" : "footstep_dirt", 0.35);
+        this.player.stepTimer = this.player.sneaking ? 0.7 : 0.38;
+        const tile = this._groundAt(this.player.x, this.player.z);
+        audio.playSfx(tile === "cobble" ? "footstep_stone" : "footstep_dirt", this.player.sneaking ? 0.08 : 0.35);
       }
     }
 
@@ -828,20 +803,23 @@ export class CasaEngine {
       }
     }
     // Pond landmark for lost_pet favor
-    const gx = clamp(Math.floor(this.player.x), 0, GRID_SIZE - 1);
-    const gz = clamp(Math.floor(this.player.z), 0, GRID_SIZE - 1);
-    if (this.level?.ground[gz]?.[gx] === "sand" || this.level?.ground[gz]?.[gx] === "water") {
+    const here = this._groundAt(this.player.x, this.player.z);
+    if (here === "sand" || here === "water") {
       this._markQuestKindReady("lost_pet");
     }
 
     // 4. Animate NPCs & find nearest talkable NPC
     let closest = null;
     let closestDist = 3.2;
+    let closestScore = Infinity;
     for (const npc of this.npcs) {
       npc.sprite.position.y = npc.baseY + Math.sin(t * 2.2 + npc.phase) * 0.04;
       const d = Math.hypot(npc.x - this.player.x, npc.z - this.player.z);
-      if (d < closestDist) {
+      // Followers in a wide formation remain available to talk to.
+      const score = npc.follow ? (d <= 10 ? Math.max(d, 2.9) : Infinity) : d;
+      if ((d < 3.2 || (npc.follow && d <= 10)) && score < (closest ? closestScore : Infinity)) {
         closestDist = d;
+        closestScore = score;
         closest = npc;
       }
     }
@@ -863,18 +841,34 @@ export class CasaEngine {
       const dist = Math.hypot(dx, dz);
       if (dist < 10) nearFoe = true;
 
-      if (dist < 8.5 && dist > 1.25) {
-        const step = foe.def.speed * dt;
+      if (foe.stun > 0) {
+        // Stunned foes cannot move or attack.
+      } else if (foe.chunk && Math.hypot(foe.x - foe.homeX, foe.z - foe.homeZ) > 14) {
+        const hx = foe.homeX - foe.x, hz = foe.homeZ - foe.z;
+        const hd = Math.hypot(hx, hz);
+        foe.x += hx / hd * foe.def.speed * dt;
+        foe.z += hz / hd * foe.def.speed * dt;
+      } else if (dist < (this.player.sneaking ? 4.5 : 8.5) && dist > 1.25) {
+        const step = foe.def.speed * dt * (foe.slow > 0 ? 0.4 : 1);
         const nxF = foe.x + (dx / dist) * step;
         const nzF = foe.z + (dz / dist) * step;
         if (!this._isSolidAt(nxF, foe.z)) foe.x = nxF;
         if (!this._isSolidAt(foe.x, nzF)) foe.z = nzF;
       } else if (dist <= 1.35) {
         foe.attackTimer -= dt;
-        if (foe.attackTimer <= 0 && this.player.invulnTimer <= 0) {
+        if (foe.attackTimer <= 0 && this.player.invulnTimer <= 0 && !(foe.stun > 0)) {
           foe.attackTimer = 1.35;
           this.player.invulnTimer = 0.65;
-          this.player.hp = Math.max(10, this.player.hp - foe.def.dmg); // Gentle, kid-friendly floor at 10 HP or respawn at shrine
+          let damage = foe.def.dmg;
+          if (this.player.shieldTime > 0) {
+            const absorbed = Math.min(this.player.shieldPower, damage);
+            this.player.shieldPower -= absorbed;
+            damage -= absorbed;
+            this._burst(this.player.x, this.player.y + 1, this.player.z, 0x65c8ff, 6, 0.18);
+            if (this.player.shieldPower <= 0) this._clearShield();
+          }
+          this.player.hp = Math.max(10, this.player.hp - damage);
+          this.cb.onProgress?.("combat");
           audio.playSfx("bug_hiss", 0.6);
           this.spawnBurst(this.player.x, this.player.y + 1.0, this.player.z, "hit", 5, 0xff6040);
         }
@@ -882,30 +876,8 @@ export class CasaEngine {
       foe.sprite.position.set(foe.x, foe.baseY + Math.abs(Math.sin(t * 4.2 + foe.phase)) * 0.14, foe.z);
     }
 
-    // 6. Update Magic Projectiles
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.life -= dt;
-      p.sprite.position.x += p.vx * dt;
-      p.sprite.position.z += p.vz * dt;
-      let hit = p.life <= 0 || this._isSolidAt(p.sprite.position.x, p.sprite.position.z);
-      if (!hit) {
-        for (const foe of this.foes) {
-          if (!foe.alive) continue;
-          if (Math.hypot(foe.x - p.sprite.position.x, foe.z - p.sprite.position.z) < 0.95) {
-            this._damageFoe(foe, p.dmg);
-            hit = true;
-            break;
-          }
-        }
-      }
-      if (hit) {
-        this.spawnBurst(p.sprite.position.x, p.sprite.position.y, p.sprite.position.z, "magic", 7, 0x70dcff);
-        this.worldGroup.remove(p.sprite);
-        p.sprite.material.dispose();
-        this.projectiles.splice(i, 1);
-      }
-    }
+    // 6. Update projectiles, spells, and allies
+    this._updateCombat(dt, t);
 
     // 7. Update Particles & Flash Lights
     for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -956,9 +928,37 @@ export class CasaEngine {
       }
     }
 
+    if (this.openWorld) {
+      this.openWorld.update(false);
+      this.openWorld.pump();
+      for (const c of this.openWorld.chunks.values()) {
+        for (const l of c.data.landmarks) {
+          if (Math.hypot(l.x - this.player.x, l.z - this.player.z) < 3.5) {
+            const st = getPlayerState(false);
+            st.discovered ||= [];
+            if (!st.discovered.includes(l.id)) {
+              st.discovered.push(l.id);
+              st.coins = safeInt(st.coins + l.coins);
+              st.xp = safeInt(st.xp + l.xp);
+              savePlayerState(st, false);
+              audio.playSfx("level_up_fanfare", 0.7);
+              this._burst(l.x, 1.3, l.z, 0xffdf70, 18, 0.25);
+              this.cb.onToast?.("Discovered " + l.name + "! +" + l.coins + " coins, +" + l.xp + " XP");
+              this.cb.onProgress?.("discovery");
+            }
+          }
+        }
+      }
+    }
+    this._updateAdventure?.(dt, t);
     this._updateCamera(t);
-    this._drawMinimap();
+    this._mapTimer = (this._mapTimer || 0) - dt;
+    if (this._mapTimer <= 0) {
+      this._mapTimer = 0.1;
+      this._drawMinimap();
+    }
     this.cb.onHudUpdate?.(this.getHudState());
+    this.cb.onTick?.(dt);
   }
 
   _markQuestKindReady(kind) {
@@ -975,9 +975,11 @@ export class CasaEngine {
   }
 
   _updateCamera(t) {
-    const eyeY = this.player.y + 1.38;
+    const crouch = this.player.sneaking ? 0.72 : 1;
+    const eyeY = this.player.y + (this.player.sneaking ? 0.95 : 1.38);
     if (this.heroSprite) {
-      this.heroSprite.position.set(this.player.x, this.player.y + 0.82, this.player.z);
+      this.heroSprite.scale.set(1.1, 1.65 * crouch, 1);
+      this.heroSprite.position.set(this.player.x, this.player.y + 0.825 * crouch, this.player.z);
     }
     if (this.player.cameraMode === "first") {
       this.camera.position.set(this.player.x, eyeY, this.player.z);
@@ -996,6 +998,10 @@ export class CasaEngine {
 
   _drawMinimap() {
     if (!this.minimapCanvas || !this.level) return;
+    if (this.openWorld) {
+      this._drawOpenMinimap();
+      return;
+    }
     const ctx = this.minimapCanvas.getContext("2d");
     const w = this.minimapCanvas.width;
     const h = this.minimapCanvas.height;
@@ -1039,8 +1045,47 @@ export class CasaEngine {
     ctx.restore();
   }
 
+  _drawOpenMinimap() {
+    const ctx = this.minimapCanvas.getContext("2d");
+    const w = this.minimapCanvas.width, h = this.minimapCanvas.height;
+    const tiles = 48, cell = w / tiles;
+    const left = this.player.x - tiles / 2, top = this.player.z - tiles / 2;
+    ctx.clearRect(0, 0, w, h);
+    for (let z = Math.floor(top); z <= Math.floor(top + tiles); z++) {
+      for (let x = Math.floor(left); x <= Math.floor(left + tiles); x++) {
+        const t = this.openWorld.tile(x, z);
+        const def = BLOCK_MAP[t.wall || t.ground] || BLOCK_MAP.grass;
+        ctx.fillStyle = t.wall ? (t.wall === "timber" ? "#795638" : "#6d5140") : def.color;
+        ctx.fillRect((x-left)*cell, (z-top)*cell, cell+0.4, cell+0.4);
+      }
+    }
+    const dot = (x,z,color,r=2) => {
+      const px=(x-left)*cell, pz=(z-top)*cell;
+      if(px<0 || pz<0 || px>w || pz>h)return;
+      ctx.fillStyle=color;
+      ctx.fillRect(px-r,pz-r,r*2,r*2);
+    };
+    for(const c of this.openWorld.chunks.values()) {
+      for(const l of c.data.landmarks) dot(l.x,l.z,l.type==="shrine"?"#ffffff":"#c58cff",2.5);
+    }
+    for(const n of this.npcs)dot(n.x,n.z,"#ffe066");
+    for(const f of this.foes)if(f.alive)dot(f.x,f.z,"#ff4d4d");
+    if(this.ally)dot(this.ally.x,this.ally.z,"#70e0ff");
+    ctx.save();
+    ctx.translate(w/2,h/2);
+    ctx.rotate(-this.player.yaw);
+    ctx.fillStyle="#ffffff";
+    ctx.strokeStyle="#181410";
+    ctx.lineWidth=1.5;
+    ctx.beginPath();
+    ctx.moveTo(0,-5);ctx.lineTo(4,4);ctx.lineTo(-4,4);ctx.closePath();
+    ctx.fill();ctx.stroke();
+    ctx.restore();
+    this.minimapCenter={x:this.player.x,z:this.player.z};
+  }
+
   getHudState() {
-    const pState = getPlayerState(this.isKitPlay);
+    const pState = peekPlayerState(this.isKitPlay);
     return {
       hp: safeInt(this.player.hp),
       maxHp: this.player.maxHp,
@@ -1053,7 +1098,12 @@ export class CasaEngine {
       coins: pState.coins,
       xp: pState.xp,
       level: pState.level,
-      spellswordUnlocked: pState.spellswordUnlocked,
+      spellswordUnlocked: true,
+      loadout: { ...this.loadout },
+      shieldTime: this.player.shieldTime || 0,
+      sneaking: Boolean(this.player.sneaking),
     };
   }
 }
+
+Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods);

@@ -14,6 +14,8 @@ const MUSIC_TRACKS = {
 const SFX_FILES = {
   sword_swing: "audio/sfx/sword_swing.ogg",
   sword_hit: "audio/sfx/sword_hit.ogg",
+  lightning: "audio/sfx/lightning.ogg",
+  fairy_health_hum: "audio/sfx/fairy_health_hum.ogg",
   lux_spell: "audio/sfx/lux_spell.ogg",
   jump: "audio/sfx/jump.ogg",
   land: "audio/sfx/land.ogg",
@@ -132,15 +134,25 @@ class AudioManager {
     const src = SFX_FILES[name];
     if (!src) return;
     try {
-      let base = this.sfxCache.get(name);
-      if (!base) {
-        base = new Audio(src);
-        base.preload = "auto";
-        this.sfxCache.set(name, base);
+      let cached = this.sfxCache.get(name);
+      if (!cached) {
+        cached = fetch(src)
+          .then(r => {
+            if (!r.ok) throw new Error("Sound unavailable: " + src);
+            return r.blob();
+          })
+          .then(blob => URL.createObjectURL(blob));
+        this.sfxCache.set(name, cached);
       }
-      const inst = base.cloneNode();
-      inst.volume = Math.min(1, this.sfxVol * volumeScale);
-      inst.play().catch(() => {});
+      const requested = performance.now();
+      cached.then(url => {
+        if (this.muted || performance.now() - requested > 1200) return;
+        const inst = new Audio(url);
+        inst.volume = Math.min(1, this.sfxVol * volumeScale);
+        inst.play().catch(() => {});
+      }).catch(() => {
+        this.sfxCache.delete(name);
+      });
     } catch {
       // ignore playback errors
     }

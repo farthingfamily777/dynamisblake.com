@@ -218,6 +218,23 @@ export function rollNpcProfile(npc) {
 const MAIN_MOODS_KEY = "casa_remake_moods_v1";
 const MAIN_PLAYER_KEY = "casa_remake_player_v1";
 
+let mainMoodsCache = null;
+let mainPlayerCache = null;
+let stateChangeListener = null;
+export function onStateChange(fn) { stateChangeListener = fn; }
+function mainMoods() {
+  if (!mainMoodsCache) mainMoodsCache = storageGet(MAIN_MOODS_KEY, {}) || {};
+  return mainMoodsCache;
+}
+export function getAllMoods() { return { ...mainMoods() }; }
+export function replaceMainState(player, moods) {
+  mainPlayerCache = { ...defaultPlayer(), ...(player || {}) };
+  mainMoodsCache = { ...(moods || {}) };
+  storageSet(MAIN_PLAYER_KEY, mainPlayerCache);
+  storageSet(MAIN_MOODS_KEY, mainMoodsCache);
+}
+export function freshPlayerState() { return { ...defaultPlayer(), spellswordUnlocked: true, discovered: [] }; }
+
 let kitMoods = {};
 let kitPlayer = null;
 
@@ -239,21 +256,19 @@ export function resetKitPlayState() {
 }
 
 export function getNpcMood(npcId, baseMood = 55, isKitPlay = false) {
-  const map = isKitPlay ? kitMoods : storageGet(MAIN_MOODS_KEY, {});
-  if (typeof map[npcId] === "number") {
-    return clamp(safeInt(map[npcId]), 0, 100);
-  }
+  const map = isKitPlay ? kitMoods : mainMoods();
+  if (typeof map[npcId] === "number") return clamp(safeInt(map[npcId]), 0, 100);
   return clamp(safeInt(baseMood), 0, 100);
 }
 
 export function setNpcMood(npcId, mood, isKitPlay = false) {
   const clean = clamp(safeInt(mood), 0, 100);
-  if (isKitPlay) {
-    kitMoods[npcId] = clean;
-  } else {
-    const map = storageGet(MAIN_MOODS_KEY, {});
+  if (isKitPlay) kitMoods[npcId] = clean;
+  else {
+    const map = mainMoods();
     map[npcId] = clean;
     storageSet(MAIN_MOODS_KEY, map);
+    stateChangeListener?.();
   }
   return clean;
 }
@@ -263,13 +278,16 @@ export function getPlayerState(isKitPlay = false) {
     if (!kitPlayer) kitPlayer = defaultPlayer();
     return kitPlayer;
   }
-  const saved = storageGet(MAIN_PLAYER_KEY, null);
-  if (!saved) {
-    const fresh = defaultPlayer();
-    storageSet(MAIN_PLAYER_KEY, fresh);
-    return fresh;
+  if (!mainPlayerCache) {
+    mainPlayerCache = { ...defaultPlayer(), ...(storageGet(MAIN_PLAYER_KEY, null) || {}) };
   }
-  return { ...defaultPlayer(), ...saved };
+  return structuredClone(mainPlayerCache);
+}
+
+export function peekPlayerState(isKitPlay = false) {
+  if (isKitPlay) return getPlayerState(true);
+  if (!mainPlayerCache) getPlayerState(false);
+  return mainPlayerCache;
 }
 
 export function savePlayerState(state, isKitPlay = false) {
@@ -279,11 +297,13 @@ export function savePlayerState(state, isKitPlay = false) {
     xp: Math.max(0, safeInt(state.xp)),
     level: Math.max(1, safeInt(1 + Math.floor(Math.max(0, state.xp) / 100))),
     foesDefeated: Math.max(0, safeInt(state.foesDefeated)),
+    bounty: Math.max(0, safeInt(state.bounty || 0)),
   };
-  if (isKitPlay) {
-    kitPlayer = clean;
-  } else {
+  if (isKitPlay) kitPlayer = clean;
+  else {
+    mainPlayerCache = structuredClone(clean);
     storageSet(MAIN_PLAYER_KEY, clean);
+    stateChangeListener?.();
   }
   return clean;
 }

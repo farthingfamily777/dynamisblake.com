@@ -1,6 +1,9 @@
 // Casa O'Faydin (Later Earth) — Main Entrypoint
 import { audio } from "./audio.js";
-import { getPlayerState, resetKitPlayState, savePlayerState } from "./backstories.js";
+import { getPlayerState, resetKitPlayState, savePlayerState, getNpcMood, onStateChange } from "./backstories.js";
+import { AdventureUI } from "./adventureUI.js";
+import { prepareVillage, DEFAULT_SEED } from "./openworld.js";
+import { safeText } from "./utils.js";
 import { DialogueSystem } from "./dialogue.js";
 import { CasaEngine } from "./engine.js";
 import { loadFaceAtlases } from "./faces.js";
@@ -14,6 +17,7 @@ const $ = (id) => document.getElementById(id);
 let bigText = Boolean(storageGet("casa_remake_bigtext_v1", false));
 let inKitPlay = false;
 let toastTimer = null;
+let adventure = null;
 
 function applyBigText() {
   document.body.classList.toggle("big-text", bigText);
@@ -28,7 +32,7 @@ function applyMuteLabel() {
 
 function showToast(msg) {
   const el = $("hud-toast");
-  el.textContent = msg;
+  el.textContent = safeText(msg);
   el.classList.remove("hidden");
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hidden"), 2800);
@@ -46,17 +50,16 @@ async function boot() {
       $("bar-st").style.width = `${(hud.stamina / hud.maxStamina) * 100}%`;
 
       $("btn-hud-cam").textContent = hud.cameraMode === "first" ? "1st" : "3rd";
-      const stanceLabel =
-        hud.stance === "spellsword" ? "Spellsword" : hud.stance === "magic" ? "Magic" : "Sword";
-      $("btn-stance").textContent = stanceLabel;
-      $("btn-attack").textContent = hud.stance === "magic" ? "Cast" : "Strike";
+      const attackLabel = hud.stance === "magic" || hud.stance === "support" ? "Cast" : hud.stance === "ranged" ? "Shoot" : "Strike";
+      if ($("btn-attack").textContent !== attackLabel) $("btn-attack").textContent = attackLabel;
+      adventure?.refreshHud();
 
       // Update first-person pixel weapon sprites
       const fpLayer = $("fp-weapon-layer");
       const showFp = engine.running && hud.cameraMode === "first";
       fpLayer.classList.toggle("hidden", !showFp);
-      $("fp-sword").classList.toggle("hidden", hud.stance === "magic");
-      $("fp-staff").classList.toggle("hidden", hud.stance === "sword");
+      $("fp-sword").classList.toggle("hidden", hud.stance === "magic" || hud.stance === "support");
+      $("fp-staff").classList.toggle("hidden", hud.stance === "sword" || hud.stance === "ranged");
     },
     onWeaponAnimate: () => {
       const fp = $("fp-weapon-layer");
@@ -76,6 +79,13 @@ async function boot() {
     },
     onTalkNpc: (npc) => openDialogue(npc),
     onToast: (msg) => showToast(msg),
+    onAdventure: () => adventure?.refreshHud(),
+    onTick: (dt) => adventure?.tick(dt),
+    onProgress: () => adventure?.save(),
+    onGuard: (g) => {
+      if (!adventure || adventure.isOpen || dialogue.mode !== "closed" || customizer.isOpen) return;
+      adventure.openGuard(g);
+    },
   });
 
   const dialogue = new DialogueSystem(
@@ -111,8 +121,12 @@ async function boot() {
     },
     {
       onOpen: () => engine.setPaused(true),
-      onClose: () => engine.setPaused(false),
-      onMoodChanged: (npcId, newMood) => engine.refreshNpcSprite(npcId, newMood),
+      onClose: () => { if (!adventure?.isOpen) engine.setPaused(false); },
+      onMoodChanged: (npcId, newMood) => {
+        engine.refreshNpcSprite(npcId, newMood);
+        adventure?.refreshTalk();
+      },
+      onRenderTalk: () => adventure?.refreshTalk(),
     }
   );
 
@@ -157,6 +171,7 @@ async function boot() {
     {
       onPlayLevel: (levelSnapshot) => {
         audio.unlock();
+        adventure.leaveMain();
         inKitPlay = true;
         resetKitPlayState();
         kit.hide();
@@ -171,6 +186,16 @@ async function boot() {
       },
       onClose: () => {
         kit.hide();
+        if (engine.running && engine.isKitPlay) {
+          engine.stop();
+          $("title-screen").classList.remove("hidden");
+          adventure.refreshTitle();
+          return;
+        }
+        if (engine.running && adventure.getSave() && engine.openWorld) {
+          adventure.continueGame();
+          return;
+        }
         if (!engine.running) {
           $("title-screen").classList.remove("hidden");
         } else {
@@ -183,12 +208,17 @@ async function boot() {
   function openDialogue(npc) {
     if (!npc) return;
     audio.playSfx("ui_click");
+    if (npc.guard && (getPlayerState(inKitPlay).bounty || 0) > 0) {
+      adventure.openGuard(npc);
+      return;
+    }
     dialogue.open(npc, inKitPlay);
   }
 
   function returnToEditor() {
     if (!inKitPlay) return;
     audio.playSfx("ui_click");
+    adventure.reset();
     dialogue.close();
     $("menu-overlay").classList.add("hidden");
     $("hud-layer").classList.add("hidden");
@@ -199,22 +229,13 @@ async function boot() {
     kit.open();
   }
 
-  function openMainWorld() {
-    audio.unlock();
-    inKitPlay = false;
-    $("title-screen").classList.add("hidden");
-    kit.hide();
-    $("hud-layer").classList.remove("hidden");
-    $("btn-back-to-editor").classList.add("hidden");
-    const world = buildMainLaterEarthWorld();
-    engine.loadLevel(world, { isKitPlay: false });
-    engine.start();
-    engine.setPaused(false);
-    audio.playMusic("town_day");
+  function openMainWorld(seed = DEFAULT_SEED) {
+    adventure.newGame(seed);
   }
 
   function openPauseMenu() {
     audio.playSfx("ui_click");
+    adventure.refreshMenu();
     engine.setPaused(true);
     const st = getPlayerState(inKitPlay);
     $("menu-level").textContent = String(st.level);
@@ -222,7 +243,7 @@ async function boot() {
     $("menu-coins").textContent = String(st.coins);
     const btn = $("btn-learn-spellsword");
     if (st.spellswordUnlocked) {
-      $("menu-spellsword-desc").textContent = "Spellsword Skill unlocked! Tap Stance to wield Sword + Magic together.";
+      $("menu-spellsword-desc").textContent = "Spellsword is ready! Tap the crossed sword and lightning to wield Sword + Magic together.";
       btn.textContent = "Spellsword Active";
       btn.disabled = true;
     } else {
@@ -238,6 +259,7 @@ async function boot() {
     onSave: () => {
       engine.refreshHeroSprite();
       engine.renderer.render(engine.scene, engine.camera);
+      adventure?.save();
     },
     onClose: () => {
       if (customizerReturn) $(customizerReturn).classList.remove("hidden");
@@ -257,8 +279,16 @@ async function boot() {
   $("btn-title-customize").addEventListener("click", () => openCustomizer("title-screen"));
   $("btn-menu-customize").addEventListener("click", () => openCustomizer("menu-overlay"));
 
+  adventure = new AdventureUI({
+    engine, dialogue, kit,
+    setKit: (v) => { inKitPlay = v; },
+    isKit: () => inKitPlay,
+    toast: showToast,
+    getMood: (n) => getNpcMood(n.profile.id, n.profile.baseMood, inKitPlay),
+  });
+  onStateChange(() => adventure?.save());
+
   // Title & HUD button wiring
-  $("btn-play-main").addEventListener("click", openMainWorld);
   $("btn-open-kit").addEventListener("click", () => {
     audio.unlock();
     audio.playSfx("ui_click");
@@ -288,7 +318,6 @@ async function boot() {
 
   $("btn-hud-menu").addEventListener("click", openPauseMenu);
   $("btn-hud-cam").addEventListener("click", () => engine.toggleCameraMode());
-  $("btn-stance").addEventListener("click", () => engine.cycleStance());
   $("btn-attack").addEventListener("click", () => engine.attackOrCast());
   $("btn-jump").addEventListener("click", () => engine.jump());
   $("btn-talk-prompt").addEventListener("click", () => openDialogue(engine.nearestNpc));
@@ -301,6 +330,7 @@ async function boot() {
   });
   $("btn-menu-kit").addEventListener("click", () => {
     audio.playSfx("ui_click");
+    adventure.leaveMain();
     $("menu-overlay").classList.add("hidden");
     $("hud-layer").classList.add("hidden");
     $("fp-weapon-layer").classList.add("hidden");
@@ -310,6 +340,8 @@ async function boot() {
   });
   $("btn-menu-title").addEventListener("click", () => {
     audio.playSfx("ui_click");
+    adventure.leaveMain();
+    adventure.refreshTitle();
     $("menu-overlay").classList.add("hidden");
     $("hud-layer").classList.add("hidden");
     $("fp-weapon-layer").classList.add("hidden");
@@ -332,7 +364,7 @@ async function boot() {
 
   // B key returns to editor seamlessly during Kit Play
   window.addEventListener("keydown", (e) => {
-    if (inKitPlay && e.code === "KeyB" && dialogue.mode === "closed" && !customizer.isOpen) {
+    if (inKitPlay && e.code === "KeyB" && dialogue.mode === "closed" && !customizer.isOpen && !adventure?.isOpen) {
       returnToEditor();
     }
   });
@@ -383,13 +415,14 @@ async function boot() {
   window.addEventListener("keydown", unlockOnce);
 
   // Render initial background world behind Title Screen for immediate visual charm!
-  engine.loadLevel(buildMainLaterEarthWorld(), { isKitPlay: false });
+  engine.loadLevel(prepareVillage(buildMainLaterEarthWorld(), DEFAULT_SEED), { isKitPlay: false });
   engine.renderer.render(engine.scene, engine.camera);
   audio.playMusic("main_theme");
 
   // Expose clean hooks for automated verification
   window.__CASA__ = {
     engine,
+    adventure,
     customizer,
     dialogue,
     kit,
