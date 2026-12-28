@@ -1,5 +1,5 @@
 import { defaultFormation } from "./formation.js";
-// Casa O'Faydin — Stealth, pockets, town guards, and followers
+// A World of Ronan — Stealth, pockets, town guards, and followers
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { getPlayerState, peekPlayerState, savePlayerState, getNpcMood, setNpcMood, rollNpcProfile } from "./backstories.js";

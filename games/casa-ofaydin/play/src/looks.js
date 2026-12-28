@@ -1,4 +1,4 @@
-// Casa O'Faydin — Races, body builds, height scale, and seeded NPC looks (APOG-5)
+// A World of Ronan — Races, body builds, height scale, and seeded NPC looks (APOG-5)
 import { mulberry32 } from "./utils.js";
 
 export const RACES = [

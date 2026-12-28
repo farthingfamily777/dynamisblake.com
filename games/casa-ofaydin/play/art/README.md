@@ -1,6 +1,6 @@
-# Casa O'Faydin — Swappable Pixel Art Folder
+# A World of Ronan — Swappable Pixel Art Folder
 
-Every texture, 2D sprite, and modular character face in Casa O'Faydin loads directly from this folder as a plain PNG file. You can repaint or replace any PNG (keep the same filename and pixel size, or any power-of-two/matching aspect ratio) and reload the page to see your new art in the game immediately.
+Every texture, 2D sprite, and modular character face in A World of Ronan loads directly from this folder as a plain PNG file. You can repaint or replace any PNG (keep the same filename and pixel size, or any power-of-two/matching aspect ratio) and reload the page to see your new art in the game immediately.
 
 ## 1. `art/textures/` (32x32 tileable pixel-art blocks)
 - `grass.png` — Grass top

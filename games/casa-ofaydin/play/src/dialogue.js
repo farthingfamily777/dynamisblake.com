@@ -1,4 +1,4 @@
-// Casa O'Faydin — One Global Morrowind-Style Boxed Talk Window & Oblivion Persuasion Wheel
+// A World of Ronan — One Global Boxed Talk Window & Persuasion Wheel
 import { audio } from "./audio.js";
 import { drawPortrait, moodLabel } from "./faces.js";
 import { getNpcMood, getPlayerState, savePlayerState, setNpcMood } from "./backstories.js";
@@ -289,7 +289,7 @@ export class DialogueSystem {
   }
 
   // ============================================================
-  // Oblivion-Style Persuasion Wheel
+  // Persuasion Wheel
   // ============================================================
 
   openWheel() {
@@ -356,7 +356,7 @@ export class DialogueSystem {
     audio.playSfx(delta >= 0 ? "fairy_refill_chime" : "ui_click", 0.8);
 
     this.wheel.used.add(actionId);
-    // Rotate sizes automatically after every pick (Oblivion feel!)
+    // Rotate sizes automatically after every pick
     this._turnWheel();
 
     const reaction =

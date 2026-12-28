@@ -1,4 +1,4 @@
-// Casa O'Faydin — Seeded Dice-Rolled Backstories ("Little AI Box") & Global Mood/Save System
+// A World of Ronan — Seeded Dice-Rolled Backstories ("Little AI Box") & Global Mood/Save System
 import { clamp, hashString, mulberry32, pick, safeInt, safeText, storageGet, storageSet } from "./utils.js";
 
 const BIRTHPLACES = [
@@ -175,7 +175,7 @@ export function rollNpcProfile(npc) {
   const favoriteStory = pick(rng, REAL_STORIES);
   const favor = pick(rng, FAVOR_TYPES);
 
-  // Oblivion-style persuasion preferences: shuffle 4 actions -> [-2, -1, +1, +2]
+  // persuasion preferences: shuffle 4 actions -> [-2, -1, +1, +2]
   const actions = ["admire", "joke", "coerce", "boast"];
   for (let i = actions.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));

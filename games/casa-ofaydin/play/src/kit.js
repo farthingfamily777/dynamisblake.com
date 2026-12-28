@@ -1,4 +1,4 @@
-// Casa Construction Kit — Morrowind Construction Set Style 32x32 Grid Editor
+// Construction Kit — 32x32 Grid Editor
 import { audio } from "./audio.js";
 import {
   BLOCK_CATALOG,

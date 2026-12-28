@@ -1,4 +1,4 @@
-// Casa O'Faydin — Infinite Replayability RPG engine methods
+// A World of Ronan — Infinite Replayability RPG engine methods
 // Biome tinting, caves, 5 tracked quests, reputation, court audiences, level scaling,
 // difficulty, and Hardcore Survival hunger & thirst.
 import * as THREE from "../vendor/three.module.min.js";

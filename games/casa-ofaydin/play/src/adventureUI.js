@@ -1,4 +1,4 @@
-// Casa O'Faydin — Adventure interface, world saves, and party controls
+// A World of Ronan — Adventure interface, world saves, and party controls
 import { audio } from "./audio.js";
 import { ARSENAL, cleanLoadout, defaultLoadout } from "./combat.js";
 import { SPACING, PRESETS } from "./formation.js";

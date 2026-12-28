@@ -1,4 +1,4 @@
-// Casa O'Faydin — Deterministic seeded open world and chunk streaming
+// A World of Ronan — Deterministic seeded open world and chunk streaming
 import * as THREE from "../vendor/three.module.min.js";
 import { mulberry32, safeInt } from "./utils.js";
 import { BLOCK_CATALOG, FOE_CATALOG, PROP_CATALOG } from "./worldData.js";

@@ -1,6 +1,6 @@
 import { renderCharacter, citizenConfig, headCrop } from "./hero.js";
 import { rollNpcLook } from "./looks.js";
-// Casa O'Faydin — Modular 100x3 Pixel Face & Citizen Sprite Compositor
+// A World of Ronan — Modular 100x3 Pixel Face & Citizen Sprite Compositor
 import { mulberry32, pick } from "./utils.js";
 
 const SKIN_TONES = [

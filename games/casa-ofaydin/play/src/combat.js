@@ -1,4 +1,4 @@
-// Casa O'Faydin — Weapons, ranged attacks, elemental magic, and support spells
+// A World of Ronan — Weapons, ranged attacks, elemental magic, and support spells
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 

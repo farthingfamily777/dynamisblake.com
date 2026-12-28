@@ -1,4 +1,4 @@
-// Casa O'Faydin — Soundtrack & SFX Manager (crossfade + mobile unlock)
+// A World of Ronan — Soundtrack & SFX Manager (crossfade + mobile unlock)
 import { storageGet, storageSet } from "./utils.js";
 
 const MUSIC_TRACKS = {

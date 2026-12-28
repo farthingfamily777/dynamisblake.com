@@ -1,4 +1,4 @@
-// Casa O'Faydin (Later Earth) — Core utilities & house-rule guards
+// A World of Ronan (Later Earth) — Core utilities & house-rule guards
 
 export function safeInt(n) {
   let v = Math.floor(Number(n) || 0);

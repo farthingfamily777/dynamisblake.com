@@ -1,4 +1,4 @@
-// Casa O'Faydin — Kingdom of Ronan v1 interface: door prompts, place banner, guilds, services
+// A World of Ronan — Kingdom of Ronan v1 interface: door prompts, place banner, guilds, services
 import { audio } from "./audio.js";
 import { getPlayerState, savePlayerState } from "./backstories.js";
 import { safeInt, safeText } from "./utils.js";

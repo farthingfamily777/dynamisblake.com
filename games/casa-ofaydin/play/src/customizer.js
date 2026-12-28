@@ -1,4 +1,4 @@
-// Casa O'Faydin — Hero Customizer (race, style, body build, height scale, face, colors)
+// A World of Ronan — Hero Customizer (race, style, body build, height scale, face, colors)
 import { audio } from "./audio.js";
 import {
   HAIR_STYLES, HAIR_STYLE_IDS, HAIRS, SKINS, TUNICS, CHAR_W, CHAR_H, headCrop,

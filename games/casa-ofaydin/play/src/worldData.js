@@ -1,4 +1,4 @@
-// Casa O'Faydin (Later Earth) — Catalogs, Default Pilgrim World, and Kit Sample Level
+// A World of Ronan (Later Earth) — Catalogs, Default Pilgrim World, and Kit Sample Level
 
 export const GRID_SIZE = 32;
 
@@ -95,7 +95,7 @@ function buildHouse(lvl, x0, z0, w, h, wallType = "plaster", doorSide = "south")
 }
 
 export function buildMainLaterEarthWorld() {
-  const lvl = createEmptyLevel("Later Earth — Casa O'Faydin");
+  const lvl = createEmptyLevel("Later Earth — Ronan Crossing");
 
   // Cobblestone Town Square in center (10..21, 10..21)
   paintRect(lvl.ground, 10, 10, 21, 21, "cobble");
@@ -176,7 +176,7 @@ export function buildMainLaterEarthWorld() {
       x: 13.2,
       z: 13.2,
       customTopics: [
-        { title: "town square", text: "Welcome to Casa O'Faydin! The well water is cool and sweet, and the market stalls are open all day." },
+        { title: "town square", text: "Welcome to Ronan Crossing! The well water is cool and sweet, and the market stalls are open all day." },
       ],
     },
     {

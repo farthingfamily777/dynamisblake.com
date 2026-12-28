@@ -1,4 +1,4 @@
-// Casa O'Faydin — Infinite Replayability RPG: Realm of Ronan data
+// A World of Ronan — Infinite Replayability RPG: Realm of Ronan data
 // 10 biomes with Kings & Stewards, house/faction map symbols, 3-tier quest ladder,
 // reputation, difficulty modes, and level scaling. Lore adapted from the
 // Kingdom of Ronan lore base (original Later Earth canon only).
@@ -7,7 +7,7 @@ import { mulberry32, safeInt, clamp } from "./utils.js";
 export const CHUNK = 32;
 export const MAX_ACTIVE_QUESTS = 5;
 export const KING_AUDIENCE_REP = 20;
-export const HEARTLAND_RADIUS = 104; // world units from the heart of Casa O'Faydin
+export const HEARTLAND_RADIUS = 104; // world units from the heart of Ronan Crossing
 
 // ---------------------------------------------------------------- biomes
 export const BIOMES = [

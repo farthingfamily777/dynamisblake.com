@@ -1,4 +1,4 @@
-// Casa O'Faydin — Kingdom of Ronan v1 (Later Earth)
+// A World of Ronan — Kingdom of Ronan v1 (Later Earth)
 // Constitutional monarchy, the 9-seat Constitutional Council, enterable seeded buildings,
 // and the guilds of the Kingdom.
 import { mulberry32, safeInt, hashString } from "./utils.js";
@@ -153,7 +153,7 @@ export function placeHubBuildings(level) {
     b.approach = { x: b.door.x + 0.5 + b.door.dx * 1.15, z: b.door.z + 0.5 + b.door.dz * 1.15 };
   }
   level.buildings = buildings;
-  level.settlement = { name: "Casa O'Faydin", alignment: { kind: "crown", label: "Crown Town" } };
+  level.settlement = { name: "Ronan Crossing", alignment: { kind: "crown", label: "Crown Town" } };
   return level;
 }
 

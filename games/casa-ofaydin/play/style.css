@@ -1,4 +1,4 @@
-/* Casa O'Faydin (Later Earth) — Crisp Boxed Pixel-RPG UI (Zero Text Overlap) */
+/* A World of Ronan (Later Earth) — Crisp Boxed Pixel-RPG UI (Zero Text Overlap) */
 :root {
   --bg-dark: #1d1610;
   --panel-bg: #f4ead2;
@@ -443,7 +443,7 @@ button:disabled {
   gap: 8px;
 }
 
-/* Morrowind-Style Boxed Talk Window */
+/* Boxed Talk Window */
 .dlg-window, .wheel-window {
   width: min(680px, 100%);
   max-height: 94dvh;
@@ -628,7 +628,7 @@ button:disabled {
   gap: 8px;
 }
 
-/* Oblivion-Style Persuasion Wheel */
+/* Persuasion Wheel */
 .wheel-stage {
   display: grid;
   grid-template-columns: 1fr;
@@ -684,7 +684,7 @@ button:disabled {
   gap: 6px;
 }
 
-/* Casa Construction Kit */
+/* Construction Kit */
 .kit-screen {
   position: fixed;
   inset: 0;

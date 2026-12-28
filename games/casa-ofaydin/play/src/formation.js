@@ -1,4 +1,4 @@
-// Casa O'Faydin — 3x3 party formations
+// A World of Ronan — 3x3 party formations
 export const SPACING = { tight:1.8, normal:2.8, wide:4.2 };
 export const PRESETS = {
   phalanx:{ name:"Phalanx", hero:7, order:[0,1,2,3,4,5,6,8], spacing:"tight" },

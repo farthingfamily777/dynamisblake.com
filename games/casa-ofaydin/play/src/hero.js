@@ -1,4 +1,4 @@
-// Casa O'Faydin — Customizable 90s comic-style pixel hero, front and back views
+// A World of Ronan — Customizable 90s comic-style pixel hero, front and back views
 // Realistically proportioned (~7 heads tall) characters with races, styles, body builds.
 import { faceAtlases } from "./faces.js";
 import { storageGet } from "./utils.js";

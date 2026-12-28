@@ -1,4 +1,4 @@
-// Casa O'Faydin — Kingdom of Ronan v1 engine methods: collision hooks, interiors, doors, guilds
+// A World of Ronan — Kingdom of Ronan v1 engine methods: collision hooks, interiors, doors, guilds
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { citizenLook, moodToIndex } from "./faces.js";
@@ -93,10 +93,10 @@ export const ronanMethods = {
   currentSettlement() {
     if (this.interior) {
       const b = this.interior.building;
-      return { name: b.town || "Casa O'Faydin", alignment: b.alignment || { label: "Crown Town" }, inside: this.interior.name };
+      return { name: b.town || "Ronan Crossing", alignment: b.alignment || { label: "Crown Town" }, inside: this.interior.name };
     }
     const p = this.player;
-    if (p.x >= 0 && p.z >= 0 && p.x < 32 && p.z < 32) return { name: "Casa O'Faydin", alignment: { label: "Crown Town" } };
+    if (p.x >= 0 && p.z >= 0 && p.x < 32 && p.z < 32) return { name: "Ronan Crossing", alignment: { label: "Crown Town" } };
     if (this.openWorld) {
       const cx = Math.floor(p.x / 32), cz = Math.floor(p.z / 32);
       const d = this.openWorld.data(cx, cz);
@@ -531,7 +531,7 @@ export const ronanMethods = {
       const x = l ? l.x : cx * 32 + 15.5, z = l ? l.z + 2 : cz * 32 + 18.5;
       places.push({ key: cx + "_" + cz, name: d.settlement?.name || l?.name || "the wilds", x, z });
     }
-    if (!places.length) places.push({ key: "hub", name: "Casa O'Faydin", x: 15.5, z: 20 });
+    if (!places.length) places.push({ key: "hub", name: "Ronan Crossing", x: 15.5, z: 20 });
     void seed;
     return places;
   },

@@ -1,4 +1,4 @@
-// Casa O'Faydin — Infinite Replayability RPG interface
+// A World of Ronan — Infinite Replayability RPG interface
 // Top compass, full world map, quest journal, royal court, difficulty, survival meters, character slots.
 import { audio } from "./audio.js";
 import { getPlayerState, savePlayerState, getAllMoods, replaceMainState, freshPlayerState } from "./backstories.js";
@@ -490,7 +490,7 @@ export const realmUIMethods = {
     for (let cz = chunkMinZ; cz <= chunkMaxZ; cz++) for (let cx = chunkMinX; cx <= chunkMaxX; cx++) {
       if (cx === 0 && cz === 0) {
         drawSymbol(ctx, "town", toX(16), toZ(16), 15);
-        labels.push({ x: toX(16), z: toZ(16) + 24, text: "Casa O'Faydin" });
+        labels.push({ x: toX(16), z: toZ(16) + 24, text: "Ronan Crossing" });
         for (const b of e.buildings || []) {
           const sym = { rcc: "ship", university: "book", shadow: "shadow", barracks: "legion", temple: "temple" }[b.type];
           if (!sym) continue;

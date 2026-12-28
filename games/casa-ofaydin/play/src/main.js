@@ -1,4 +1,4 @@
-// Casa O'Faydin (Later Earth) — Main Entrypoint
+// A World of Ronan (Later Earth) — Main Entrypoint
 import { audio } from "./audio.js";
 import { getPlayerState, resetKitPlayState, savePlayerState, getNpcMood, onStateChange } from "./backstories.js";
 import { AdventureUI } from "./adventureUI.js";

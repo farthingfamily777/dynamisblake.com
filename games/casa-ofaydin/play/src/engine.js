@@ -1,4 +1,4 @@
-// Casa O'Faydin (Later Earth) — Daggerfall + Minecraft 2.5D Pixel-Art Three.js Engine
+// A World of Ronan (Later Earth) — 2.5D Pixel-Art Three.js Engine
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { createCitizenSpriteCanvas, citizenLook, moodToIndex } from "./faces.js";

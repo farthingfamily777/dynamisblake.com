@@ -1,4 +1,4 @@
-// Casa O'Faydin — Kingdom of Ronan v1: tight circle-vs-AABB collision with wall sliding
+// A World of Ronan — Kingdom of Ronan v1: tight circle-vs-AABB collision with wall sliding
 // Every moving actor is a circle. Walls, doors of enterable buildings, and box furniture are
 // axis-aligned boxes; trees, wells, and barrels are circles. Movement is resolved one axis at a
 // time so actors slide smoothly along walls and never snag on corners.
