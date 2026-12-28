@@ -1,14 +1,19 @@
-// Casa O'Faydin — Customizable pixel hero, front and back views
+// Casa O'Faydin — Customizable 90s comic-style pixel hero, front and back views
+// Realistically proportioned (~7 heads tall) characters with races, styles, body builds.
 import { faceAtlases } from "./faces.js";
 import { storageGet } from "./utils.js";
+import { RACE_IDS, BUILD_IDS, worldHeight } from "./looks.js";
 
 export const HERO_KEY = "casa_remake_hero_v1";
-export const HAIR_STYLES = ["Short", "Spiky", "Long", "Bob", "Curly", "Ponytail", "Top Bun", "Bald"];
+// Index 8 is reserved for the citizen pilgrim cap.
+export const HAIR_STYLES = ["Short", "Spiky", "Long", "Bob", "Curly", "Ponytail", "Top Bun", "Bald", "Rogue Waves"];
+export const HAIR_STYLE_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9];
 
 export const SKINS = [
   ["Porcelain", "#fde4cc"], ["Light", "#f8d3b4"], ["Peach", "#f1c29b"], ["Warm", "#e6b087"],
   ["Golden", "#dba073"], ["Tan", "#ce8e5e"], ["Bronze", "#be7c4b"], ["Brown", "#a9693c"],
   ["Deep Brown", "#92552d"], ["Umber", "#7b4322"], ["Espresso", "#63341a"], ["Ebony", "#4e2814"],
+  ["Orc Olive", "#7f9a55"], ["Orc Emerald", "#5f8a4a"], ["Orc Bronze", "#9a8a4a"],
   ["Rose", "#f28b8b"], ["Red", "#e05252"], ["Orange", "#f5a04a"], ["Yellow", "#f2dc62"],
   ["Lime", "#b5dc62"], ["Green", "#62bd72"], ["Teal", "#4fc2b5"], ["Sky", "#72c5f0"],
   ["Blue", "#5b82e0"], ["Indigo", "#7565c8"], ["Violet", "#ae78d8"], ["Pink", "#ef91c5"],
@@ -30,6 +35,7 @@ export const TUNICS = [
 export const DEFAULT_HERO = {
   eyes: 1, mouth: 3, nose: 4,
   skin: "#f1c29b", hairStyle: 0, hairColor: "#6e4727", tunic: "#3e8a52",
+  race: "human", style: "masculine", build: "athletic", heightScale: 3,
 };
 
 function intIn(v, lo, hi, fallback) {
@@ -37,6 +43,9 @@ function intIn(v, lo, hi, fallback) {
 }
 function colorIn(v, fallback) {
   return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) && !v.includes("666") ? v.toLowerCase() : fallback;
+}
+function pickIn(v, list, fallback) {
+  return list.includes(v) ? v : fallback;
 }
 export function sanitizeHero(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
@@ -46,9 +55,13 @@ export function sanitizeHero(raw) {
     mouth: intIn(r.mouth, 0, 99, d.mouth),
     nose: intIn(r.nose, 0, 99, d.nose),
     skin: colorIn(r.skin, d.skin),
-    hairStyle: intIn(r.hairStyle, 0, HAIR_STYLES.length - 1, d.hairStyle),
+    hairStyle: HAIR_STYLE_IDS.includes(r.hairStyle) || r.hairStyle === 8 ? r.hairStyle : d.hairStyle,
     hairColor: colorIn(r.hairColor, d.hairColor),
     tunic: colorIn(r.tunic, d.tunic),
+    race: pickIn(r.race, RACE_IDS, d.race),
+    style: pickIn(r.style, ["masculine", "feminine"], d.style),
+    build: pickIn(r.build, BUILD_IDS, d.build),
+    heightScale: intIn(r.heightScale, 1, 5, d.heightScale),
   };
 }
 
@@ -67,14 +80,19 @@ export function saveHero(config) {
 
 export function randomHero() {
   const any = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const style = Math.random() < 0.5 ? "feminine" : "masculine";
   return {
     eyes: Math.floor(Math.random() * 100),
     mouth: Math.floor(Math.random() * 100),
     nose: Math.floor(Math.random() * 100),
     skin: any(SKINS)[1],
-    hairStyle: Math.floor(Math.random() * HAIR_STYLES.length),
+    hairStyle: style === "feminine" ? any([2, 3, 5, 9]) : any(HAIR_STYLE_IDS),
     hairColor: any(HAIRS)[1],
     tunic: any(TUNICS)[1],
+    race: any(RACE_IDS),
+    style,
+    build: any(BUILD_IDS),
+    heightScale: 1 + Math.floor(Math.random() * 5),
   };
 }
 
@@ -126,13 +144,13 @@ function getFeature(kind, index, mood) {
 }
 
 // Place each feature in its own band, preserving its proportions.
-function placeFeature(ctx, kind, index, mood, centerY, maxW, maxH, skin) {
+function placeFeature(ctx, kind, index, mood, cx, centerY, maxW, maxH, skin, zoom) {
   const f = getFeature(kind, index, mood);
   if (!f) return;
-  const scale = Math.min(1, maxW / f.width, maxH / f.height);
+  const scale = Math.min(zoom, maxW / f.width, maxH / f.height);
   const w = Math.max(1, Math.round(f.width * scale));
   const h = Math.max(1, Math.round(f.height * scale));
-  const x = Math.round(32 - w / 2);
+  const x = Math.round(cx - w / 2);
   const y = Math.round(centerY - h / 2);
   if (kind === "noses" || (kind === "mouths" && luminance(skin) < 0.36)) {
     const tinted = document.createElement("canvas");
@@ -146,7 +164,6 @@ function placeFeature(ctx, kind, index, mood, centerY, maxW, maxH, skin) {
     for (let i = 0; i < id.data.length; i += 4) {
       if (!id.data[i + 3]) continue;
       if (kind === "noses") {
-        // Keep any light highlight; make the nose outline readable on every skin tone.
         const bright = id.data[i] > 220 && id.data[i + 1] > 190;
         if (!bright) {
           id.data[i] = nc[0]; id.data[i + 1] = nc[1]; id.data[i + 2] = nc[2];
@@ -168,207 +185,448 @@ function placeFeature(ctx, kind, index, mood, centerY, maxW, maxH, skin) {
   }
 }
 
+export const CHAR_W = 144;
+export const CHAR_H = 168;
+
 function addOutline(ctx) {
-  const id = ctx.getImageData(0, 0, 64, 96);
+  const W = CHAR_W, H = CHAR_H;
+  const id = ctx.getImageData(0, 0, W, H);
   const d = id.data;
-  const solid = new Uint8Array(64 * 96);
+  const solid = new Uint8Array(W * H);
   for (let i = 0; i < solid.length; i++) solid[i] = d[i * 4 + 3] > 0 ? 1 : 0;
-  for (let y = 0; y < 96; y++) {
-    for (let x = 0; x < 64; x++) {
-      const i = y * 64 + x;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x;
       if (solid[i]) continue;
-      if ((x > 0 && solid[i - 1]) || (x < 63 && solid[i + 1]) ||
-          (y > 0 && solid[i - 64]) || (y < 95 && solid[i + 64])) {
-        d[i * 4] = 36; d[i * 4 + 1] = 27; d[i * 4 + 2] = 32; d[i * 4 + 3] = 255;
+      if ((x > 0 && solid[i - 1]) || (x < W - 1 && solid[i + 1]) ||
+          (y > 0 && solid[i - W]) || (y < H - 1 && solid[i + W])) {
+        d[i * 4] = 30; d[i * 4 + 1] = 22; d[i * 4 + 2] = 28; d[i * 4 + 3] = 255;
       }
     }
   }
   ctx.putImageData(id, 0, 0);
 }
 
+// Body-build shape multipliers: shoulders, chest, waist, hips, arm thickness, leg thickness.
+const BUILD_SHAPE = {
+  wiry:     { sh: 0.86, ch: 0.84, wa: 0.82, hp: 0.86, arm: 0.72, leg: 0.80 },
+  athletic: { sh: 1.00, ch: 1.00, wa: 0.92, hp: 1.00, arm: 1.00, leg: 1.00 },
+  sturdy:   { sh: 1.12, ch: 1.14, wa: 1.16, hp: 1.14, arm: 1.18, leg: 1.16 },
+  muscular: { sh: 1.36, ch: 1.32, wa: 1.04, hp: 1.12, arm: 1.55, leg: 1.26 },
+  heavy:    { sh: 2.05, ch: 2.45, wa: 2.95, hp: 2.45, arm: 2.30, leg: 1.75 },
+};
+
+const CX = 72;
+const BOTTOM = 165;
+
+function layout(cfg) {
+  const dwarf = cfg.race === "dwarf";
+  const fem = cfg.style === "feminine";
+  const b = BUILD_SHAPE[cfg.build] || BUILD_SHAPE.athletic;
+  const heavy = cfg.build === "heavy";
+  const hs = dwarf ? 1.14 : 1;            // dwarves: bigger head relative to body
+  const headH = Math.round(22 * hs);
+  const headW = Math.round((fem ? 23 : 25) * hs * (heavy ? 1.08 : 1));
+  const legLen = dwarf ? 40 : 64;
+  const torsoLen = dwarf ? 40 : 46;
+  const neckLen = dwarf ? 4 : 6;
+  const crotch = BOTTOM - legLen;
+  const shoulderY = crotch - torsoLen;
+  const chin = shoulderY - neckLen;
+  const headTop = chin - headH;
+  const base = dwarf ? 1.12 : 1;
+  const sh = Math.round((fem ? 17 : 19) * b.sh * base * (cfg.race === "orc" ? 1.08 : 1));
+  const ch = Math.round((fem ? 15 : 16) * b.ch * base);
+  let wa = Math.round((fem ? 11 : 13) * b.wa * base);
+  const hp = Math.round((fem ? 16 : 14) * b.hp * base);
+  if (fem && cfg.build === "athletic") wa = Math.round(wa * 0.92);
+  return { dwarf, fem, heavy, headH, headW, legLen, crotch, shoulderY, chin, headTop, sh, ch, wa, hp,
+    armT: Math.max(4, Math.round((fem ? 5 : 6) * b.arm * base)),
+    legT: Math.round((fem ? 8 : 9) * b.leg * base), b };
+}
+
+function outfitFor(cfg) {
+  const o = cfg.outfit || "adventurer";
+  const tunic = cfg.tunic;
+  const fem = cfg.style === "feminine";
+  const base = {
+    jacket: tunic, jacketD: dark(tunic, 0.3), jacketL: light(tunic, 0.2),
+    shirt: fem ? "#f3e6c8" : light(tunic, 0.45),
+    pants: fem ? dark(tunic, 0.45) : "#4a4452",
+    boots: fem ? "#5a3520" : "#6b4329",
+    belt: "#6a4226", trim: "#e8be42", cape: null, helmet: null, hood: null, kneeBoots: fem,
+  };
+  if (o === "guard") Object.assign(base, { jacket: "#2f568f", jacketD: "#223f6a", jacketL: "#4a72ad", trim: "#e8be42", helmet: "steel", kneeBoots: false, pants: "#3e3a46" });
+  if (o === "legion") Object.assign(base, { jacket: "#a3262e", jacketD: "#741a21", jacketL: "#c2454c", trim: "#e8be42", helmet: "steel", kneeBoots: false, pants: "#3e3a46" });
+  if (o === "rcc") Object.assign(base, { jacket: "#1f3f7a", jacketD: "#162c57", jacketL: "#3a5c9c", trim: "#e8be42", helmet: "steel", kneeBoots: false, pants: "#3e3a46" });
+  if (o === "sailor") Object.assign(base, { jacket: "#24477f", jacketD: "#19335e", jacketL: "#3d62a0", shirt: "#f2f2f2", helmet: "sailor", kneeBoots: false, pants: "#e8e2d0" });
+  if (o === "shadow") Object.assign(base, { jacket: "#2e2440", jacketD: "#1f1830", jacketL: "#443660", trim: "#8e1b2c", hood: "#241c30", pants: "#241f2c", kneeBoots: false });
+  if (o === "scholar") Object.assign(base, { cape: dark(tunic, 0.15) });
+  if (fem && o === "adventurer" && cfg.build !== "heavy") base.cape = null;
+  return base;
+}
+
 /**
- * 64x96 pixel character. view = "front" | "back".
+ * 112x168 pixel character, ~7 heads tall. view = "front" | "back".
  * frame = 0 standing, 1 or 2 alternating walking steps.
  */
 export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null } = {}) {
+  const cfg = { ...DEFAULT_HERO, ...(config || {}) };
   const c = canvas || document.createElement("canvas");
-  c.width = 64;
-  c.height = 96;
+  c.width = CHAR_W;
+  c.height = CHAR_H;
   const ctx = c.getContext("2d");
   ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, 64, 96);
-  const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); };
+  ctx.clearRect(0, 0, CHAR_W, CHAR_H);
+  const R = (x, y, w, h, col) => {
+    if (w <= 0 || h <= 0) return;
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  };
+  // Horizontal span centered on CX.
+  const C = (halfW, y, h, col, dx = 0) => R(CX + dx - halfW, y, halfW * 2, h, col);
 
-  const skin = config.skin;
-  const hair = config.hairColor;
-  const tunic = config.tunic;
-  const style = config.hairStyle;
+  const L = layout(cfg);
+  const O = outfitFor(cfg);
+  const skin = cfg.skin;
+  const hair = cfg.hairColor;
+  const style = cfg.hairStyle;
   const skinD = dark(skin, 0.18);
-  const hairD = dark(hair, 0.28);
-  const hairL = light(hair, 0.2);
-  const tunicD = dark(tunic, 0.28);
-  const tunicL = light(tunic, 0.18);
+  const skinL = light(skin, 0.14);
+  const hairD = dark(hair, 0.3);
+  const hairL = light(hair, 0.24);
   const back = view === "back";
+  const fem = L.fem;
+  const orc = cfg.race === "orc";
+  const bootH = L.dwarf ? 9 : (O.kneeBoots ? 20 : 13);
+  const hw = L.headW / 2;
 
-  // Legs and boots, alternating while walking.
-  const leftLift = frame === 1 ? 4 : 0;
-  const rightLift = frame === 2 ? 4 : 0;
-  for (const [x, lift] of [[22, leftLift], [34, rightLift]]) {
-    R(x, 72, 8, 15 - lift, "#4b4650");
-    R(x + 1, 72, 2, 14 - lift, "#5d5762");
-    R(x - 1, 85 - lift, 10, 8, "#6b4329");
-    R(x - 1, 85 - lift, 10, 2, "#8b5a36");
-    R(x - 1, 91 - lift, 10, 2, "#3e281c");
+  const liftL = frame === 1 ? 5 : 0;
+  const liftR = frame === 2 ? 5 : 0;
+  const swingL = frame === 1 ? -3 : frame === 2 ? 3 : 0;
+  const swingR = -swingL;
+
+  // ---- Cape behind body
+  if (O.cape) {
+    C(L.sh + 3, L.shoulderY + 1, L.crotch - L.shoulderY + 14, dark(O.cape, 0.2));
+    C(L.sh + 1, L.shoulderY + 2, L.crotch - L.shoulderY + 12, O.cape);
   }
 
-  // Arms swing opposite the legs.
-  const armL = frame === 1 ? -2 : frame === 2 ? 2 : 0;
-  const armR = -armL;
-  R(12, 51 + armL, 7, 15, tunicD);
-  R(12, 65 + armL, 6, 5, skin);
-  R(45, 51 + armR, 7, 15, tunicD);
-  R(46, 65 + armR, 6, 5, skin);
+  // ---- Hair behind head (long styles)
+  const longBack = style === 2 || style === 9;
+  if (longBack) {
+    const ext = style === 9 ? 12 : 9;
+    R(CX - hw - ext, L.headTop + 2, L.headW + ext * 2, L.headH + (style === 9 ? 26 : 22), hairD);
+    R(CX - hw - ext + 2, L.headTop + 3, L.headW + ext * 2 - 4, L.headH + (style === 9 ? 23 : 19), hair);
+  } else if (style === 3) {
+    R(CX - hw - 4, L.headTop + 2, L.headW + 8, L.headH + 8, hair);
+  } else if (style === 4) {
+    R(CX - hw - 5, L.headTop - 2, L.headW + 10, L.headH + 4, hair);
+    for (let i = 0; i < 5; i++) {
+      R(CX - hw - 7, L.headTop + 2 + i * 5, 5, 6, hair);
+      R(CX + hw + 2, L.headTop + 2 + i * 5, 5, 6, hair);
+    }
+    R(CX - hw + 2, L.headTop - 5, 8, 6, hair);
+    R(CX + 2, L.headTop - 6, 8, 6, hair);
+  } else if (style === 5 && !back) {
+    R(CX + hw - 1, L.headTop + 6, 6, 22, hair);
+    R(CX + hw, L.headTop + 7, 3, 20, hairD);
+  } else if (style === 6) {
+    R(CX - 6, L.headTop - 7, 12, 8, hair);
+    R(CX - 4, L.headTop - 6, 5, 2, hairL);
+  }
 
-  // Tunic
-  R(19, 48, 26, 4, tunic);
-  R(17, 50, 30, 25, tunic);
-  R(17, 50, 3, 25, tunicD);
-  R(44, 50, 3, 25, tunicD);
-  R(17, 73, 30, 2, tunicD);
-  R(18, 66, 28, 3, "#654024");
+  // ---- Legs
+  const gap = L.heavy ? 3 : 2;
+  const legW = L.legT;
+  for (const [side, lift] of [[-1, liftL], [1, liftR]]) {
+    const x0 = side < 0 ? CX - gap - legW : CX + gap;
+    const bottom = BOTTOM - lift;
+    const pantsTop = L.crotch - 4;
+    R(x0, pantsTop, legW, bottom - bootH + 1 - pantsTop, O.pants);
+    R(side < 0 ? x0 + 1 : x0 + legW - 3, pantsTop, 2, bottom - bootH - pantsTop, light(O.pants, 0.14));
+    // boot
+    const bx = side < 0 ? x0 - 1 : x0 - 1;
+    R(bx, bottom - bootH, legW + 2, bootH, O.boots);
+    R(bx, bottom - bootH, legW + 2, 2, light(O.boots, 0.25));
+    R(bx, bottom - 2, legW + 2, 2, dark(O.boots, 0.4));
+    if (O.kneeBoots) R(bx, bottom - bootH, legW + 2, 3, "#e8be42");
+    // foot extends forward slightly on the outer side
+    if (side < 0) R(bx - 2, bottom - 4, 3, 4, O.boots);
+    else R(bx + legW + 1, bottom - 4, 3, 4, O.boots);
+  }
+  // hips / pelvis
+  C(L.hp, L.crotch - 12, 10, O.pants);
+  C(L.hp, L.crotch - 4, 2, dark(O.pants, 0.25));
+
+  // ---- Arms
+  const armLen = Math.round((L.crotch - L.shoulderY) * 0.92);
+  for (const [side, sw] of [[-1, swingL], [1, swingR]]) {
+    const t = L.armT;
+    const ax = side < 0 ? CX - L.sh - t + 2 : CX + L.sh - 2;
+    const top = L.shoulderY + 3 + sw;
+    const sleeveLen = Math.round(armLen * (fem ? 0.62 : 0.55));
+    R(ax, top, t, sleeveLen, O.jacketD);
+    R(ax + (side < 0 ? 0 : t - 2), top, 2, sleeveLen, O.jacket);
+    // forearm (skin) with bracer
+    R(ax + 1, top + sleeveLen, t - 1, armLen - sleeveLen - 5, skin);
+    R(ax + 1, top + sleeveLen, t - 1, 3, "#7a5230");
+    // hand
+    R(ax, top + armLen - 5, t, 6, skin);
+    R(ax, top + armLen - 1, t, 1, skinD);
+    if (L.b.arm > 1.3) R(ax + (side < 0 ? t - 1 : 0), top + 3, 1, sleeveLen - 5, light(O.jacketD, 0.2));
+  }
+
+  // ---- Torso (jacket) with shaped silhouette
+  const torsoTop = L.shoulderY;
+  const torsoBot = L.crotch - 6;
+  const waistY = torsoTop + Math.round((torsoBot - torsoTop) * 0.62);
+  for (let y = torsoTop; y < torsoBot; y++) {
+    let half;
+    if (y < torsoTop + 4) half = L.sh - (3 - (y - torsoTop));
+    else if (y < waistY) {
+      const t = (y - torsoTop - 4) / Math.max(1, waistY - torsoTop - 4);
+      half = L.sh + (L.ch - L.sh) * Math.min(1, t * 2) - (L.ch - L.wa) * Math.max(0, t * 2 - 1) * 0.0;
+      half = L.sh - (L.sh - L.wa) * t * (L.heavy ? 0.0 : 1) + (L.heavy ? (L.wa - L.sh) * t : 0);
+    } else {
+      const t = (y - waistY) / Math.max(1, torsoBot - waistY);
+      half = L.wa + (L.hp - L.wa) * t;
+    }
+    if (L.heavy) {
+      const mid = (torsoTop + torsoBot) / 2;
+      const span = (torsoBot - torsoTop) / 2;
+      const k = 1 - Math.min(1, Math.abs(y - mid) / span);
+      half = half + 5 * k * k;
+    }
+    half = Math.round(half);
+    R(CX - half, y, half * 2, 1, O.jacket);
+    R(CX - half, y, 2, 1, O.jacketD);
+    R(CX + half - 2, y, 2, 1, O.jacketD);
+  }
+  // shoulders caps
+  R(CX - L.sh - 1, torsoTop, L.sh * 2 + 2, 3, O.jacketL);
+  if (L.b.sh >= 1.25) {
+    R(CX - L.sh - 3, torsoTop, 5, 6, O.jacketL);
+    R(CX + L.sh - 2, torsoTop, 5, 6, O.jacketL);
+  }
+
+  // ---- Neck
+  const neckW = L.heavy ? 12 : fem ? 7 : 9;
+  R(CX - neckW / 2, L.chin - 2, neckW, L.shoulderY - L.chin + 4, skinD);
 
   if (!back) {
-    R(28, 47, 8, 5, skinD);
-    R(26, 48, 2, 3, tunicL);
-    R(36, 48, 2, 3, tunicL);
-    R(28, 51, 8, 2, tunicL);
-    R(30, 65, 4, 5, "#e8be42");
-    R(31, 66, 2, 3, "#654024");
-    // Front seam and satchel strap
-    for (let i = 0; i < 16; i++) R(21 + Math.floor(i * 1.3), 50 + i, 2, 1, "#8a5c32");
-    R(43, 65, 7, 9, "#8a5c32");
-    R(43, 65, 7, 3, "#a87443");
-  } else {
-    R(25, 48, 14, 2, tunicL);
-    R(31, 51, 2, 15, tunicD);
-    // Back of the pilgrim's satchel
-    for (let i = 0; i < 16; i++) R(41 - Math.floor(i * 1.3), 50 + i, 2, 1, "#8a5c32");
-    R(23, 54, 18, 16, "#80532f");
-    R(24, 55, 16, 14, "#9b683b");
-    R(23, 54, 18, 7, "#b17c47");
-    R(24, 60, 16, 1, "#6e4526");
-    R(31, 59, 2, 4, "#e8be42");
-    R(25, 68, 14, 1, "#6e4526");
-  }
-
-  // Hair behind the head
-  if (style === 2) {
-    R(13, 10, 38, 45, hairD);
-    R(14, 10, 36, 43, hair);
-  } else if (style === 3) {
-    R(13, 10, 38, 34, hair);
-  } else if (style === 4) {
-    R(13, 7, 38, 25, hair);
-    for (const [x, y] of [[12, 12], [12, 20], [12, 27], [48, 12], [48, 20], [48, 27], [16, 4], [24, 2], [33, 2], [41, 4]]) {
-      R(x, y, 5, 6, hair);
-    }
-  } else if (style === 5) {
-    if (!back) R(47, 12, 6, 25, hair);
-  } else if (style === 6) {
-    R(26, 1, 12, 7, hair);
-    R(28, 2, 6, 2, hairL);
-  }
-
-  // Neck, ears, rounded head
-  R(28, 43, 8, 6, skinD);
-  R(12, 24, 4, 9, skin);
-  R(48, 24, 4, 9, skin);
-  R(13, 26, 2, 5, skinD);
-  R(49, 26, 2, 5, skinD);
-  R(18, 5, 28, 42, skin);
-  R(15, 8, 34, 35, skin);
-  R(16, 6, 32, 39, skin);
-  R(20, 45, 24, 2, skinD);
-
-  if (back) {
-    if (style === 7) {
-      R(20, 8, 10, 2, light(skin, 0.18));
+    // Shirt opening / collar
+    const openW = fem ? 7 : 6;
+    R(CX - openW / 2, torsoTop + 2, openW, fem ? 12 : 9, O.shirt);
+    R(CX - openW / 2 - 3, torsoTop + 1, 3, fem ? 12 : 9, O.jacketL);
+    R(CX + openW / 2, torsoTop + 1, 3, fem ? 12 : 9, O.jacketL);
+    if (fem) {
+      // fitted jacket front with gold buttons
+      for (let i = 0; i < 3; i++) R(CX - 1, torsoTop + 16 + i * 5, 2, 2, O.trim);
     } else {
-      const bottom = style === 2 ? 54 : style === 3 ? 43 : 40;
-      R(17, 5, 30, bottom - 5, hair);
-      R(15, 8, 34, bottom - 10, hair);
-      R(19, 3, 26, 4, hair);
-      if (style === 0 || style === 1 || style === 5 || style === 6 || style === 8) {
-        R(17, 38, 6, 3, hair);
-        R(25, 39, 14, 2, hairD);
-        R(41, 38, 6, 3, hair);
-      }
-      // Hair strands
-      for (const x of [21, 28, 35, 42]) {
-        R(x, 10 + (x % 3), 2, Math.max(8, bottom - 20), hairD);
-        R(x + 2, 8, 2, 10, hairL);
-      }
-      if (style === 2) {
-        R(15, 38, 34, 15, hair);
-        for (const x of [20, 27, 34, 41]) R(x, 36, 2, 16, hairD);
-        R(16, 52, 32, 2, hairD);
+      R(CX - 1, torsoTop + 11, 2, waistY - torsoTop - 11, O.jacketD);
+    }
+    if (O.helmet === "steel" || cfg.outfit === "guard") {
+      R(CX - L.ch + 2, torsoTop + 5, (L.ch - 2) * 2, torsoBot - torsoTop - 8, O.jacket);
+      R(CX - 2, torsoTop + 5, 4, torsoBot - torsoTop - 8, O.trim);
+      R(CX - L.ch + 4, torsoTop + 12, (L.ch - 4) * 2, 3, O.trim);
+    }
+    if (cfg.outfit === "sailor") {
+      R(CX - 6, torsoTop + 2, 12, 8, "#f2f2f2");
+      R(CX - 7, torsoTop + 2, 3, 9, "#1f3f7a");
+      R(CX + 4, torsoTop + 2, 3, 9, "#1f3f7a");
+    }
+    // Belt with buckle
+    const beltY = waistY + Math.round((torsoBot - waistY) * 0.45);
+    C(L.wa + 1, beltY, 4, O.belt);
+    R(CX - 3, beltY - 1, 6, 6, O.trim);
+    R(CX - 1, beltY + 1, 2, 2, O.belt);
+    // jacket hem shadow
+    C(L.hp, torsoBot - 2, 2, O.jacketD);
+    if (cfg.outfit === "shadow") C(L.wa + 1, beltY, 2, "#8e1b2c");
+  } else {
+    // back seam
+    R(CX - 1, torsoTop + 4, 2, torsoBot - torsoTop - 8, O.jacketD);
+    const beltY = waistY + Math.round((torsoBot - waistY) * 0.45);
+    C(L.wa + 1, beltY, 4, O.belt);
+    C(L.hp, torsoBot - 2, 2, O.jacketD);
+    if (!O.helmet && cfg.outfit !== "shadow") {
+      // pilgrim satchel on the back
+      for (let i = 0; i < 18; i++) R(CX + L.sh - 4 - Math.round(i * (L.sh * 1.6) / 18), torsoTop + 2 + i, 3, 1, "#8a5c32");
+      const sw = Math.min(22, L.ch * 2 - 4);
+      R(CX - sw / 2, torsoTop + 12, sw, 18, "#80532f");
+      R(CX - sw / 2 + 1, torsoTop + 13, sw - 2, 16, "#9b683b");
+      R(CX - sw / 2, torsoTop + 12, sw, 7, "#b17c47");
+      R(CX - 1, torsoTop + 18, 3, 4, "#e8be42");
+    }
+    if (cfg.outfit === "shadow") C(L.wa + 1, beltY, 2, "#8e1b2c");
+  }
+
+  // ---- Head
+  const headTop = L.headTop;
+  const chin = L.chin;
+  // ears
+  R(CX - hw - 3, headTop + Math.round(L.headH * 0.45), 4, 8, skin);
+  R(CX + hw - 1, headTop + Math.round(L.headH * 0.45), 4, 8, skin);
+  if (orc) {
+    R(CX - hw - 6, headTop + Math.round(L.headH * 0.42), 4, 4, skin);
+    R(CX + hw + 2, headTop + Math.round(L.headH * 0.42), 4, 4, skin);
+  }
+  R(CX - hw + 3, headTop, L.headW - 6, L.headH, skin);
+  R(CX - hw, headTop + 3, L.headW, L.headH - 7, skin);
+  R(CX - hw + 1, headTop + 1, L.headW - 2, L.headH - 3, skin);
+  // jaw taper
+  R(CX - hw + 3, chin - 3, L.headW - 6, 3, skin);
+  R(CX - hw + 5, chin - 1, L.headW - 10, 1, skinD);
+  // cheek shading
+  R(CX - hw + 1, headTop + Math.round(L.headH * 0.55), 2, 6, skinD);
+  R(CX + hw - 3, headTop + Math.round(L.headH * 0.55), 2, 6, skinD);
+
+  const hood = O.hood;
+  if (hood) {
+    R(CX - hw - 5, headTop - 4, L.headW + 10, L.headH + 8, hood);
+    R(CX - hw - 3, headTop - 6, L.headW + 6, 4, hood);
+    if (!back) {
+      R(CX - hw + 2, headTop + 5, L.headW - 4, L.headH - 6, skin);
+      R(CX - hw + 4, chin - 3, L.headW - 8, 3, skin);
+      R(CX - hw + 1, headTop + 4, L.headW - 2, 3, dark(hood, 0.3));
+    }
+  } else if (back) {
+    if (style === 7) {
+      R(CX - 6, headTop + 3, 10, 2, skinL);
+    } else {
+      const bottom = longBack ? chin + 20 : style === 3 ? chin + 6 : chin - 1;
+      R(CX - hw - (style === 9 ? 10 : 2), headTop - 2, L.headW + (style === 9 ? 20 : 4), bottom - headTop + 2, hair);
+      R(CX - hw - (style === 9 ? 12 : 4), headTop + 3, L.headW + (style === 9 ? 24 : 8), bottom - headTop - 6, hair);
+      for (const x of [-8, -3, 3, 8]) {
+        R(CX + x, headTop + 3, 2, Math.max(6, bottom - headTop - 8), hairD);
+        R(CX + x + 2, headTop + 1, 1, 8, hairL);
       }
       if (style === 5) {
-        R(28, 25, 8, 4, tunic);
-        R(27, 29, 10, 25, hairD);
-        R(28, 29, 8, 23, hair);
-        R(30, 31, 2, 17, hairL);
+        R(CX - 4, headTop + 10, 8, 3, O.jacket);
+        R(CX - 4, headTop + 13, 8, 22, hair);
+        R(CX - 2, headTop + 15, 2, 16, hairL);
+      }
+      if (style === 9) {
+        R(CX - hw - 12, headTop + 4, 4, 3, hairL);
+        R(CX + hw + 8, headTop + 10, 4, 3, hairL);
+        // silver streak
+        R(CX - hw - 6, headTop - 1, 4, bottom - headTop, "#ece8de");
+        R(CX - hw - 5, headTop + 6, 2, bottom - headTop - 10, "#ffffff");
       }
     }
   } else {
     if (style !== 7) {
-      R(19, 3, 26, 4, hair);
-      R(16, 5, 32, 7, hair);
-      R(15, 8, 34, 5, hair);
-      R(15, 11, 4, 12, hair);
-      R(45, 11, 4, 12, hair);
-      R(20, 12, 8, 2, hair);
-      R(28, 12, 5, 1, hair);
-      R(36, 12, 9, 2, hair);
-      R(21, 5, 12, 2, hairL);
-      if (style === 2) {
-        R(14, 12, 5, 41, hair);
-        R(45, 12, 5, 41, hair);
-      } else if (style === 3) {
-        R(14, 12, 5, 31, hair);
-        R(45, 12, 5, 31, hair);
-      } else if (style === 4) {
-        R(15, 12, 4, 17, hair);
-        R(45, 12, 4, 17, hair);
-        R(22, 7, 3, 2, hairL);
-        R(34, 6, 3, 2, hairL);
-        R(41, 8, 3, 2, hairD);
+      if (style === 9) {
+        // 90s Rogue-style voluminous feathered waves with a silver streak
+        R(CX - hw - 10, headTop - 3, L.headW + 20, 12, hair);
+        R(CX - hw - 13, headTop + 4, 8, L.headH + 18, hair);
+        R(CX + hw + 5, headTop + 4, 8, L.headH + 18, hair);
+        R(CX - hw - 15, headTop + 12, 5, 8, hair);
+        R(CX + hw + 10, headTop + 12, 5, 8, hair);
+        R(CX - hw - 12, headTop + 22, 6, 6, hairD);
+        R(CX + hw + 7, headTop + 22, 6, 6, hairD);
+        R(CX - hw - 6, headTop - 6, L.headW + 12, 5, hair);
+        R(CX - hw + 1, headTop - 1, hw - 2, 6, hair);
+        R(CX + 2, headTop + 1, hw - 3, 5, hair);
+        R(CX - 2, headTop + 2, 4, 6, hair);
+        // volume highlights
+        R(CX - hw - 8, headTop + 1, 6, 2, hairL);
+        R(CX + hw + 2, headTop + 2, 6, 2, hairL);
+        R(CX - 4, headTop - 5, 8, 2, hairL);
+        // signature silver streak sweeping from the forehead
+        R(CX - hw - 2, headTop - 4, 5, 4, "#ece8de");
+        R(CX - hw - 6, headTop, 5, 10, "#f4f1e8");
+        R(CX - hw - 9, headTop + 9, 4, 14, "#ece8de");
+        R(CX - hw - 10, headTop + 22, 4, 8, "#ffffff");
+      } else {
+        R(CX - hw + 2, headTop - 3, L.headW - 4, 5, hair);
+        R(CX - hw - 2, headTop, L.headW + 4, 6, hair);
+        R(CX - hw - 3, headTop + 4, 5, 10, hair);
+        R(CX + hw - 2, headTop + 4, 5, 10, hair);
+        R(CX - hw + 2, headTop + 6, 6, 2, hair);
+        R(CX + 3, headTop + 6, hw - 5, 2, hair);
+        R(CX - hw + 4, headTop - 2, 9, 2, hairL);
+        if (style === 2) {
+          R(CX - hw - 5, headTop + 6, 5, L.headH + 14, hair);
+          R(CX + hw, headTop + 6, 5, L.headH + 14, hair);
+        } else if (style === 3) {
+          R(CX - hw - 4, headTop + 6, 5, L.headH + 4, hair);
+          R(CX + hw - 1, headTop + 6, 5, L.headH + 4, hair);
+        } else if (style === 4) {
+          R(CX - hw - 3, headTop + 5, 5, 12, hair);
+          R(CX + hw - 2, headTop + 5, 5, 12, hair);
+        } else if (fem && (style === 0 || style === 1)) {
+          R(CX - hw - 3, headTop + 6, 4, 12, hair);
+          R(CX + hw - 1, headTop + 6, 4, 12, hair);
+        }
       }
     } else {
-      R(21, 8, 10, 2, light(skin, 0.18));
+      R(CX - 6, headTop + 3, 10, 2, skinL);
     }
   }
-
-  if (style === 1) {
-    for (const [x, y, w, h] of [[16, 3, 6, 6], [22, 1, 6, 6], [29, 1, 7, 5], [37, 2, 6, 6], [44, 4, 5, 6]]) {
-      R(x, y, w, h, hair);
+  if (style === 1 && !hood) {
+    for (const [dx, dy, w, h] of [[-12, -6, 6, 6], [-6, -8, 6, 7], [1, -8, 6, 6], [7, -6, 6, 6]]) {
+      R(CX + dx, headTop + dy + 2, w, h, hair);
     }
   }
-  if (style === 8) {
-    // Citizen pilgrim cap
-    R(18, 2, 28, 9, tunicD);
-    R(13, 10, 38, 3, tunic);
-    if (back) R(18, 2, 28, 9, tunicD);
+  if (style === 8 && !hood) {
+    R(CX - hw - 1, headTop - 4, L.headW + 2, 9, O.jacketD);
+    R(CX - hw - 6, headTop + 4, L.headW + 12, 3, cfg.tunic);
+  }
+  if (O.helmet === "steel") {
+    R(CX - hw - 2, headTop - 4, L.headW + 4, 11, "#6d7680");
+    R(CX - hw, headTop - 3, L.headW - 6, 4, "#aab3bc");
+    R(CX - hw - 4, headTop + 6, L.headW + 8, 3, "#59616b");
+    R(CX - 2, headTop - 8, 4, 5, "#a3262e" === O.jacket ? "#e8be42" : "#c9ced4");
+    if (!back) {
+      R(CX - hw - 2, headTop + 8, 3, 9, "#6d7680");
+      R(CX + hw - 1, headTop + 8, 3, 9, "#6d7680");
+    }
+  } else if (O.helmet === "sailor") {
+    R(CX - hw - 1, headTop - 4, L.headW + 2, 7, "#1f3f7a");
+    R(CX - hw - 2, headTop + 3, L.headW + 4, 2, "#f2f2f2");
   }
 
   if (!back) {
-    placeFeature(ctx, "eyes", config.eyes, mood, 20, 26, 10, skin);
-    placeFeature(ctx, "noses", config.nose, mood, 30, 12, 7, skin);
-    placeFeature(ctx, "mouths", config.mouth, mood, 39, 20, 8, skin);
+    const eyeY = headTop + Math.round(L.headH * 0.46);
+    const noseY = headTop + Math.round(L.headH * 0.66);
+    const mouthY = headTop + Math.round(L.headH * 0.84);
+    if (fem) {
+      // lashes accent for the 90s heroine look
+      R(CX - hw + 4, eyeY - 4, 4, 1, hairD);
+      R(CX + hw - 8, eyeY - 4, 4, 1, hairD);
+    }
+    placeFeature(ctx, "eyes", cfg.eyes ?? 1, mood, CX, eyeY, hw * 2 - 4, 9, skin, 1.15);
+    placeFeature(ctx, "noses", cfg.nose ?? 4, mood, CX, noseY, 10, 6, skin, 1.1);
+    placeFeature(ctx, "mouths", cfg.mouth ?? 3, mood, CX, mouthY, 15, 6, skin, 1.1);
+    if (fem) {
+      R(CX - 3, mouthY, 6, 1, "#c4504e");
+    }
+    if (cfg.race === "dwarf" && !fem) {
+      // full dwarf beard
+      R(CX - hw + 3, mouthY + 2, L.headW - 6, chin - mouthY + 6, hair);
+      R(CX - hw + 5, chin + 6, L.headW - 10, 4, hairD);
+      R(CX - 5, mouthY + 1, 10, 3, hairD);
+    }
+    if (orc) {
+      // subtle tusks
+      R(CX - 6, mouthY - 3, 2, 5, "#f1ead2");
+      R(CX + 4, mouthY - 3, 2, 5, "#f1ead2");
+    }
+  } else if (cfg.race === "dwarf" && !fem && !hood) {
+    R(CX - 5, chin + 2, 10, 6, hairD);
   }
 
   addOutline(ctx);
   return c;
+}
+
+/** Head crop rectangle (for face previews and portraits). */
+export function headCrop(config) {
+  const L = layout({ ...DEFAULT_HERO, ...(config || {}) });
+  const size = L.headH + 16;
+  return { x: CX - size / 2, y: Math.max(0, L.headTop - 9), size };
 }
 
 export function citizenConfig(traits) {
@@ -383,3 +641,37 @@ export function citizenConfig(traits) {
   };
 }
 
+// ---------------------------------------------------------------- world scaling
+// A size-7 human stands BASE_H world units tall; other sizes scale linearly.
+export const BASE_H = 1.72;
+export function characterWorldSize(cfg) {
+  const c = cfg || DEFAULT_HERO;
+  const h = BASE_H * (worldHeight(c.race, c.heightScale) / 7);
+  // Dwarves are stout: slightly wider relative to height.
+  const stout = c.race === "dwarf" ? 1.12 : 1;
+  const w = h * (CHAR_W / CHAR_H) * stout;
+  return { w, h, worldHeight: worldHeight(c.race, c.heightScale) };
+}
+
+/** Scale an NPC/hero billboard to its character size and stand it on the ground. */
+export function applyCharacterScale(sprite, cfg, crouch = 1) {
+  const s = characterWorldSize(cfg);
+  sprite.scale.set(s.w, s.h * crouch, 1);
+  return (s.h * crouch) / 2;
+}
+
+/** Give an NPC billboard its look, scaled to its race/height, standing on the ground. */
+export function dressNpc(npc, look) {
+  npc.look = look;
+  if (npc.profile) npc.profile.look = look;
+  const s = characterWorldSize(look);
+  npc.spriteW = s.w;
+  npc.spriteH = s.h;
+  npc.baseY = s.h / 2;
+  npc.tagY = s.h + 0.26;
+  npc.worldHeight = s.worldHeight;
+  npc.sprite.scale.set(s.w, s.h, 1);
+  npc.sprite.position.y = npc.baseY;
+  if (npc.tagSprite) npc.tagSprite.position.y = npc.tagY;
+  return npc;
+}

@@ -1,8 +1,8 @@
 // Casa O'Faydin (Later Earth) — Daggerfall + Minecraft 2.5D Pixel-Art Three.js Engine
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
-import { createCitizenSpriteCanvas } from "./faces.js";
-import { getHero, renderCharacter } from "./hero.js";
+import { createCitizenSpriteCanvas, citizenLook, moodToIndex } from "./faces.js";
+import { getHero, renderCharacter, dressNpc, characterWorldSize, CHAR_W, CHAR_H } from "./hero.js";
 import { getNpcMood, getPlayerState, peekPlayerState, rollNpcProfile, savePlayerState } from "./backstories.js";
 import { BLOCK_CATALOG, FOE_CATALOG, GRID_SIZE, PROP_CATALOG } from "./worldData.js";
 import { clamp, safeInt } from "./utils.js";
@@ -374,14 +374,14 @@ export class CasaEngine {
     for (const rawNpc of levelData.npcs || []) {
       const profile = rollNpcProfile(rawNpc);
       const mood = getNpcMood(profile.id, profile.baseMood, this.isKitPlay);
-      const canvas = createCitizenSpriteCanvas(profile.seed, mood);
+      const look = citizenLook(profile.seed, { trade: profile.trade });
+      const canvas = renderCharacter(look, { view: "front", mood: moodToIndex(mood) });
       const tex = new THREE.CanvasTexture(canvas);
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 });
       const sprite = new THREE.Sprite(mat);
-      sprite.scale.set(1.15, 1.72, 1);
       sprite.position.set(rawNpc.x, 0.86, rawNpc.z);
       this.worldGroup.add(sprite);
 
@@ -390,7 +390,7 @@ export class CasaEngine {
       tagSprite.position.set(rawNpc.x, 1.98, rawNpc.z);
       this.worldGroup.add(tagSprite);
 
-      this.npcs.push({
+      const npcObj = {
         profile,
         x: rawNpc.x,
         z: rawNpc.z,
@@ -399,7 +399,9 @@ export class CasaEngine {
         sprite,
         tex,
         tagSprite,
-      });
+      };
+      dressNpc(npcObj, look);
+      this.npcs.push(npcObj);
     }
 
     // 5. Place Eye-Level Foes (2D pixel billboard sprites!)
@@ -438,6 +440,7 @@ export class CasaEngine {
       alphaTest: 0.1,
     }));
     this.heroSprite.scale.set(1.1, 1.65, 1);
+    this.applyHeroSize();
     this.heroSprite.visible = this.player.cameraMode === "third";
     this.worldGroup.add(this.heroSprite);
     this.player.walking = false;
@@ -483,8 +486,15 @@ export class CasaEngine {
     this.heroTextures = null;
   }
 
+  applyHeroSize() {
+    if (!this.heroSprite) return;
+    const s = characterWorldSize(getHero());
+    this.heroSize = { w: s.w * (1.1 / (1.72 * CHAR_W / CHAR_H)), h: s.h * (1.65 / 1.72) };
+  }
+
   refreshHeroSprite() {
     this._disposeHeroTextures();
+    this.applyHeroSize();
     const config = getHero();
     this.heroConfig = config;
     this.heroTextures = { front: [], back: [] };
@@ -552,7 +562,9 @@ export class CasaEngine {
   refreshNpcSprite(npcId, newMood) {
     const npc = this.npcs.find((n) => n.profile.id === npcId);
     if (!npc || npc.guard) return;
-    const canvas = createCitizenSpriteCanvas(npc.profile.seed, newMood);
+    const canvas = npc.look
+      ? renderCharacter(npc.look, { view: "front", mood: moodToIndex(newMood) })
+      : createCitizenSpriteCanvas(npc.profile.seed, newMood);
     const newTex = new THREE.CanvasTexture(canvas);
     newTex.magFilter = THREE.NearestFilter;
     newTex.minFilter = THREE.NearestFilter;
@@ -567,7 +579,7 @@ export class CasaEngine {
     npc.tagSprite.material.map.dispose();
     npc.tagSprite.material.dispose();
     npc.tagSprite = this._makeNameTag(npc.profile.name, newMood);
-    npc.tagSprite.position.set(npc.x, 1.98, npc.z);
+    npc.tagSprite.position.set(npc.x, npc.tagY ?? 1.98, npc.z);
     tagParent.add(npc.tagSprite);
 
     // Celebratory or fiery pixel sparks!
@@ -979,8 +991,9 @@ export class CasaEngine {
     const crouch = this.player.sneaking ? 0.72 : 1;
     const eyeY = this.player.y + (this.player.sneaking ? 0.95 : 1.38);
     if (this.heroSprite) {
-      this.heroSprite.scale.set(1.1, 1.65 * crouch, 1);
-      this.heroSprite.position.set(this.player.x, this.player.y + 0.825 * crouch, this.player.z);
+      const hs = this.heroSize || { w: 1.1, h: 1.65 };
+      this.heroSprite.scale.set(hs.w, hs.h * crouch, 1);
+      this.heroSprite.position.set(this.player.x, this.player.y + (hs.h / 2) * crouch, this.player.z);
     }
     if (this.player.cameraMode === "first") {
       this.camera.position.set(this.player.x, eyeY, this.player.z);

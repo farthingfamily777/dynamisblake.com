@@ -1,4 +1,5 @@
-import { renderCharacter, citizenConfig } from "./hero.js";
+import { renderCharacter, citizenConfig, headCrop } from "./hero.js";
+import { rollNpcLook } from "./looks.js";
 // Casa O'Faydin — Modular 100x3 Pixel Face & Citizen Sprite Compositor
 import { mulberry32, pick } from "./utils.js";
 
@@ -90,17 +91,26 @@ function darkenHex(hex, amount = 28) {
   return `rgb(${r},${g},${b})`;
 }
 
-export function drawPortrait(canvas, seed, mood) {
+export function drawPortrait(canvas, seed, mood, look = null) {
   const ctx = canvas.getContext("2d");
   const mIdx = moodToIndex(mood);
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = mIdx === 0 ? "#e6f2d8" : mIdx === 1 ? "#efe4c8" : "#f2d8d0";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const full = renderCharacter(citizenConfig(getFaceTraits(seed)), { view: "front", mood: mIdx });
-  ctx.drawImage(full, 6, 0, 52, 52, 0, 0, canvas.width, canvas.height);
+  const cfg = look || citizenLook(seed);
+  const full = renderCharacter(cfg, { view: "front", mood: mIdx });
+  const crop = headCrop(cfg);
+  ctx.drawImage(full, crop.x, crop.y, crop.size, crop.size, 0, 0, canvas.width, canvas.height);
 }
 
-export function createCitizenSpriteCanvas(seed, mood) {
-  return renderCharacter(citizenConfig(getFaceTraits(seed)), { view: "front", mood: moodToIndex(mood) });
+/** Full look for a citizen: seeded face traits plus race, style, build, and height. */
+export function citizenLook(seed, info = {}) {
+  const traits = citizenConfig(getFaceTraits(seed));
+  const look = rollNpcLook(seed, info);
+  return { ...look, eyes: traits.eyes, nose: traits.nose, mouth: traits.mouth, outfit: info.outfit || "adventurer" };
+}
+
+export function createCitizenSpriteCanvas(seed, mood, info = {}) {
+  return renderCharacter(citizenLook(seed, info), { view: "front", mood: moodToIndex(mood) });
 }

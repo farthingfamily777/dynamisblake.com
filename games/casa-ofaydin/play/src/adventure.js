@@ -3,7 +3,8 @@ import { defaultFormation } from "./formation.js";
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
 import { getPlayerState, peekPlayerState, savePlayerState, getNpcMood, setNpcMood, rollNpcProfile } from "./backstories.js";
-import { createCitizenSpriteCanvas } from "./faces.js";
+import { createCitizenSpriteCanvas, citizenLook, moodToIndex } from "./faces.js";
+import { renderCharacter, dressNpc } from "./hero.js";
 import { mulberry32, safeInt, clamp } from "./utils.js";
 
 const POCKET_ITEMS = [
@@ -23,20 +24,9 @@ function makeCanvasTexture(canvas) {
   return t;
 }
 
-function guardCanvas() {
-  const c=createCitizenSpriteCanvas(4242,55);
-  const x=c.getContext("2d");
-  // Steel helmet and blue-gold town guard tabard.
-  x.fillStyle="#59616b";x.fillRect(14,3,36,11);
-  x.fillStyle="#aab3bc";x.fillRect(16,4,30,7);
-  x.fillStyle="#d5dbe0";x.fillRect(18,5,12,2);
-  x.fillStyle="#59616b";x.fillRect(12,12,40,3);
-  x.fillStyle="#2f568f";x.fillRect(18,49,28,25);
-  x.fillStyle="#e8be42";x.fillRect(30,51,4,19);
-  x.fillStyle="#e8be42";x.fillRect(23,56,18,3);
-  x.fillStyle="#79502e";x.fillRect(53,25,3,66);
-  x.fillStyle="#d5dbe0";x.fillRect(51,20,7,9);
-  return c;
+function guardCanvas(seed) {
+  const look={...citizenLook(seed,{outfit:"guard"}),outfit:"guard",style:"masculine"};
+  return renderCharacter(look,{view:"front",mood:1});
 }
 
 export const adventureMethods = {
@@ -57,15 +47,15 @@ export const adventureMethods = {
       const raw={id:"guard_"+i,name:i===0?"Guard Rowan":"Guard Mira",seed:4242+i*17};
       const profile=rollNpcProfile(raw);
       profile.trade="Town Guard";
-      const tex=makeCanvasTexture(guardCanvas());
+      const tex=makeCanvasTexture(guardCanvas(raw.seed));
       const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,alphaTest:0.1}));
-      sprite.scale.set(1.15,1.72,1);
       const x=route[0][0]+0.5,z=route[0][1]+0.5;
       sprite.position.set(x,0.86,z);
       const tagSprite=this._makeNameTag(profile.name,55);
       tagSprite.position.set(x,1.98,z);
       this.worldGroup.add(sprite,tagSprite);
       const g={profile,x,z,baseY:0.86,phase:i,sprite,tex,tagSprite,guard:true,route,routeIndex:1,facing:0};
+      dressNpc(g,{...citizenLook(raw.seed,{outfit:"guard"}),outfit:"guard",style:"masculine"});
       this.guards.push(g);
       this.npcs.push(g);
     });
@@ -183,9 +173,10 @@ export const adventureMethods = {
       }
       if(n.follow || n.guard) {
         const crouch=n.follow==="follow" && p.sneaking ? 0.72 : 1;
-        n.sprite.scale.set(1.15,1.72*crouch,1);
+        const sw=n.spriteW ?? 1.15, sh=n.spriteH ?? 1.72;
+        n.sprite.scale.set(sw,sh*crouch,1);
         n.sprite.position.set(n.x,n.baseY*crouch,n.z);
-        n.tagSprite.position.set(n.x,1.98*crouch,n.z);
+        n.tagSprite.position.set(n.x,(n.tagY ?? 1.98)*crouch,n.z);
       }
     }
     for(const f of this.foes) {
@@ -330,7 +321,7 @@ export const adventureMethods = {
       if(n.home) {
         n.x=n.home.x;n.z=n.home.z;
         n.sprite.position.set(n.x,n.baseY,n.z);
-        n.tagSprite.position.set(n.x,1.98,n.z);
+        n.tagSprite.position.set(n.x,n.tagY ?? 1.98,n.z);
       }
       if(n.chunk && this.openWorld) {
         const c=this.openWorld.chunks.get(n.chunk);
@@ -381,11 +372,12 @@ export const adventureMethods = {
       if(!n) {
         const profile=rollNpcProfile(f);
         const mood=getNpcMood(profile.id,profile.baseMood,this.isKitPlay);
-        const tex=makeCanvasTexture(createCitizenSpriteCanvas(profile.seed,mood));
+        const look=citizenLook(profile.seed,{trade:profile.trade});
+        const tex=makeCanvasTexture(renderCharacter(look,{view:"front",mood:moodToIndex(mood)}));
         const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,alphaTest:0.1}));
-        sprite.scale.set(1.15,1.72,1);
         const tagSprite=this._makeNameTag(profile.name,mood);
         n={profile,x:f.x,z:f.z,baseY:0.86,phase:0,sprite,tex,tagSprite};
+        dressNpc(n,look);
         if(f.chunk)n.chunk=f.chunk;
         this.worldGroup.add(sprite,tagSprite);
         this.npcs.push(n);
@@ -395,7 +387,7 @@ export const adventureMethods = {
       n.follow=f.follow==="wait"?"wait":"follow";
       this._detachFollower(n);
       n.sprite.position.set(n.x,n.baseY,n.z);
-      n.tagSprite.position.set(n.x,1.98,n.z);
+      n.tagSprite.position.set(n.x,n.tagY ?? 1.98,n.z);
     }
   },
 };

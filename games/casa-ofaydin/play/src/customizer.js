@@ -1,9 +1,10 @@
-// Casa O'Faydin — Hero Customizer
+// Casa O'Faydin — Hero Customizer (race, style, body build, height scale, face, colors)
 import { audio } from "./audio.js";
 import {
-  HAIR_STYLES, HAIRS, SKINS, TUNICS,
+  HAIR_STYLES, HAIR_STYLE_IDS, HAIRS, SKINS, TUNICS, CHAR_W, CHAR_H, headCrop,
   getHero, saveHero, randomHero, renderCharacter,
 } from "./hero.js";
+import { RACES, STYLES, BUILDS, RACE_SKINS, heightLabel } from "./looks.js";
 
 function el(tag, cls = "", text = "") {
   const e = document.createElement(tag);
@@ -48,6 +49,43 @@ export class HeroCustomizer {
     this.options = el("div", "hero-options");
     panel.appendChild(this.options);
 
+    this.choices = [];
+    this._choice("race", "Race", RACES, (id) => {
+      this.draft.race = id;
+      // Switching race picks a natural skin tone for that race.
+      const skins = RACE_SKINS[id];
+      if (skins && !skins.includes(this.draft.skin)) this.draft.skin = skins[Math.floor(skins.length / 2)];
+    });
+    this._choice("style", "Style", STYLES, (id) => {
+      this.draft.style = id;
+      if (id === "feminine" && this.draft.hairStyle === 0) this.draft.hairStyle = 9;
+    });
+    this._choice("build", "Body Build", BUILDS, (id) => { this.draft.build = id; });
+
+    const heightRow = el("div", "hero-height-row");
+    heightRow.appendChild(el("div", "hero-label", "Height Scale"));
+    const hctl = el("div", "hero-height-controls");
+    const hDown = button("-", "hero-step", "hero-height-down", () => this.stepHeight(-1));
+    hDown.setAttribute("aria-label", "Shorter");
+    this.heightInput = el("input", "hero-height-slider");
+    this.heightInput.type = "range";
+    this.heightInput.min = "1";
+    this.heightInput.max = "5";
+    this.heightInput.step = "1";
+    this.heightInput.id = "hero-height";
+    this.heightInput.setAttribute("aria-label", "Height Scale 1 to 5");
+    this.heightInput.addEventListener("input", () => {
+      this.draft.heightScale = Math.max(1, Math.min(5, Number(this.heightInput.value) || 3));
+      this.render();
+    });
+    const hUp = button("+", "hero-step", "hero-height-up", () => this.stepHeight(1));
+    hUp.setAttribute("aria-label", "Taller");
+    hctl.append(hDown, this.heightInput, hUp);
+    this.heightLabel = el("div", "hero-count hero-height-label");
+    this.heightLabel.id = "hero-height-label";
+    heightRow.append(hctl, this.heightLabel);
+    this.options.appendChild(heightRow);
+
     const features = el("div", "hero-features");
     this.counters = {};
     for (const [key, label] of [["eyes", "Eyes"], ["mouth", "Mouth"], ["nose", "Nose"]]) {
@@ -79,7 +117,7 @@ export class HeroCustomizer {
     this.swatches = [];
     this._palette("skin", "Skin Tone", SKINS);
     this._palette("hairColor", "Hair Color", HAIRS);
-    this._palette("tunic", "Tunic Color", TUNICS);
+    this._palette("tunic", "Tunic / Jacket Color", TUNICS);
 
     this.error = el("div", "hero-error hidden");
     panel.appendChild(this.error);
@@ -109,12 +147,38 @@ export class HeroCustomizer {
     const box = el("div", "hero-preview-box");
     const canvas = el("canvas", square ? "hero-face-canvas" : "hero-body-canvas");
     canvas.id = id;
-    canvas.width = square ? 52 : 64;
-    canvas.height = square ? 52 : 96;
+    canvas.width = square ? 52 : CHAR_W;
+    canvas.height = square ? 52 : CHAR_H;
     canvas.setAttribute("aria-label", label + " preview");
     box.append(canvas, el("div", "hero-preview-label", label));
     parent.appendChild(box);
     return canvas;
+  }
+
+  _choice(key, label, items, onPick) {
+    const section = el("div", "hero-choice");
+    section.id = "hero-" + key + "-section";
+    const head = el("div", "hero-palette-head");
+    head.appendChild(el("div", "hero-label", label));
+    const current = el("div", "hero-current");
+    current.id = "hero-" + key + "-current";
+    head.appendChild(current);
+    section.appendChild(head);
+    const grid = el("div", "hero-choice-grid hero-choice-" + key);
+    const buttons = [];
+    for (const item of items) {
+      const b = button(item.name, "hero-choice-btn", "hero-" + key + "-" + item.id, () => {
+        onPick(item.id);
+        this.render();
+      });
+      b.dataset.value = item.id;
+      if (item.lore) b.title = item.lore;
+      grid.appendChild(b);
+      buttons.push({ b, id: item.id, name: item.name });
+    }
+    section.appendChild(grid);
+    this.options.appendChild(section);
+    this.choices.push({ key, current, buttons });
   }
 
   _palette(key, label, colors) {
@@ -149,7 +213,15 @@ export class HeroCustomizer {
   }
 
   stepHair(delta) {
-    this.draft.hairStyle = (this.draft.hairStyle + delta + HAIR_STYLES.length) % HAIR_STYLES.length;
+    const ids = HAIR_STYLE_IDS;
+    let i = ids.indexOf(this.draft.hairStyle);
+    if (i < 0) i = 0;
+    this.draft.hairStyle = ids[(i + delta + ids.length) % ids.length];
+    this.render();
+  }
+
+  stepHeight(delta) {
+    this.draft.heightScale = Math.max(1, Math.min(5, (this.draft.heightScale || 3) + delta));
     this.render();
   }
 
@@ -189,11 +261,25 @@ export class HeroCustomizer {
     const f = this.face.getContext("2d");
     f.imageSmoothingEnabled = false;
     f.clearRect(0, 0, 52, 52);
-    f.drawImage(front, 6, 0, 52, 52, 0, 0, 52, 52);
+    const crop = headCrop(this.draft);
+    f.drawImage(front, crop.x, crop.y, crop.size, crop.size, 0, 0, 52, 52);
     for (const key of ["eyes", "mouth", "nose"]) {
       this.counters[key].textContent = (this.draft[key] + 1) + " / 100";
     }
-    this.hairName.textContent = HAIR_STYLES[this.draft.hairStyle];
+    const hi = HAIR_STYLE_IDS.indexOf(this.draft.hairStyle);
+    this.hairName.textContent = hi >= 0 ? HAIR_STYLES[hi] : this.draft.hairStyle === 8 ? "Pilgrim Cap" : HAIR_STYLES[0];
+    for (const ch of this.choices) {
+      let name = "";
+      for (const item of ch.buttons) {
+        const selected = item.id === this.draft[ch.key];
+        item.b.classList.toggle("selected", selected);
+        item.b.setAttribute("aria-pressed", selected ? "true" : "false");
+        if (selected) name = item.name;
+      }
+      ch.current.textContent = name;
+    }
+    this.heightInput.value = String(this.draft.heightScale);
+    this.heightLabel.textContent = heightLabel(this.draft.race, this.draft.heightScale);
     for (const pal of this.swatches) {
       let selectedName = "";
       for (const item of pal.items) {

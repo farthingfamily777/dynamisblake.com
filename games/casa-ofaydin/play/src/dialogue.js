@@ -121,14 +121,14 @@ export class DialogueSystem {
     this.dom.moodFill.style.background =
       mood >= 70 ? "#4caf50" : mood >= 40 ? "#d9a536" : "#d9534f";
 
-    drawPortrait(this.dom.portraitCanvas, p.seed, mood);
+    drawPortrait(this.dom.portraitCanvas, p.seed, mood, p.look || null);
 
     // Sync wheel header too
     this.dom.wheelNpcName.textContent = safeText(p.name);
     this.dom.wheelMoodText.textContent = `${lbl} · Mood ${mood}/100`;
     this.dom.wheelMoodFill.style.width = `${mood}%`;
     this.dom.wheelMoodFill.style.background = this.dom.moodFill.style.background;
-    drawPortrait(this.dom.wheelPortraitCanvas, p.seed, mood);
+    drawPortrait(this.dom.wheelPortraitCanvas, p.seed, mood, p.look || null);
   }
 
   _addLog(speaker, text) {

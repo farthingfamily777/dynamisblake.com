@@ -1023,6 +1023,49 @@ button:disabled {
   }
 }
 
+.hero-choice, .hero-height-row {
+  background: var(--panel-alt);
+  border: 2px solid var(--border);
+  border-radius: 5px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.hero-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.hero-choice-style { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hero-choice-btn {
+  background: #fff7e2;
+  color: var(--ink);
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 4px;
+  min-height: 40px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.hero-choice-btn.selected {
+  background: #f2c14e;
+  border: 3px solid #241911;
+  outline: 2px solid #fff7e2;
+}
+.hero-height-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.hero-height-slider {
+  width: 100%;
+  min-height: 36px;
+  accent-color: #b8862e;
+}
+.hero-height-label { min-height: 32px; }
+
 /* Open world, adventure controls, and party formations */
 #extra-overlay { z-index: 45; }
 .extra-panel {

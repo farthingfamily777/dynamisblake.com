@@ -3,7 +3,8 @@ import * as THREE from "../vendor/three.module.min.js";
 import { mulberry32, safeInt } from "./utils.js";
 import { BLOCK_CATALOG, FOE_CATALOG, PROP_CATALOG } from "./worldData.js";
 import { getNpcMood, rollNpcProfile } from "./backstories.js";
-import { createCitizenSpriteCanvas } from "./faces.js";
+import { citizenLook, moodToIndex } from "./faces.js";
+import { renderCharacter, dressNpc } from "./hero.js";
 import { placeHubBuildings, placeTownBuildings, loreTopics } from "./ronan.js";
 
 export const CHUNK = 32;
@@ -494,18 +495,19 @@ export class OpenWorld {
       if (e.npcs.some(n => n.profile.id === raw.id)) continue;
       const profile = rollNpcProfile(raw);
       const mood = getNpcMood(profile.id, profile.baseMood, false);
-      const tex = new THREE.CanvasTexture(createCitizenSpriteCanvas(profile.seed, mood));
+      const look = citizenLook(profile.seed, { trade: profile.trade, house: d.settlement?.alignment?.house });
+      const tex = new THREE.CanvasTexture(renderCharacter(look, { view: "front", mood: moodToIndex(mood) }));
       tex.magFilter = THREE.NearestFilter;
       tex.minFilter = THREE.NearestFilter;
       tex.colorSpace = THREE.SRGBColorSpace;
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 }));
-      sprite.scale.set(1.15, 1.72, 1);
       sprite.position.set(raw.x, 0.86, raw.z);
       group.add(sprite);
       const tagSprite = e._makeNameTag(profile.name, mood);
       tagSprite.position.set(raw.x, 1.98, raw.z);
       group.add(tagSprite);
       const obj = { profile, x: raw.x, z: raw.z, baseY: 0.86, phase: (raw.x % 6), sprite, tex, tagSprite, chunk: key };
+      dressNpc(obj, look);
       chunk.npcs.push(obj);
       e.npcs.push(obj);
     }

@@ -1,7 +1,8 @@
 // Casa O'Faydin — Kingdom of Ronan v1 engine methods: collision hooks, interiors, doors, guilds
 import * as THREE from "../vendor/three.module.min.js";
 import { audio } from "./audio.js";
-import { createCitizenSpriteCanvas } from "./faces.js";
+import { citizenLook, moodToIndex } from "./faces.js";
+import { renderCharacter, dressNpc } from "./hero.js";
 import { getNpcMood, getPlayerState, savePlayerState, rollNpcProfile } from "./backstories.js";
 import { mulberry32, safeInt, clamp } from "./utils.js";
 import { ACTOR_RADIUS } from "./collision.js";
@@ -24,26 +25,18 @@ function canvasTex(c) {
   return t;
 }
 
-function uniformCanvas(npc) {
-  const c = createCitizenSpriteCanvas(npc.seed, 70);
-  const x = c.getContext("2d");
-  if (npc.role === "soldier") {
-    const rcc = /RCC/.test(npc.trade || "");
-    x.fillStyle = "#6d7680"; x.fillRect(14, 3, 36, 11);
-    x.fillStyle = "#aab3bc"; x.fillRect(16, 4, 30, 7);
-    x.fillStyle = rcc ? "#1f3f7a" : "#a3262e"; x.fillRect(18, 49, 28, 25);
-    x.fillStyle = "#e8be42"; x.fillRect(30, 51, 4, 19);
-  } else if (npc.role === "sailor") {
-    x.fillStyle = "#1f3f7a"; x.fillRect(16, 6, 32, 8);
-    x.fillStyle = "#f2f2f2"; x.fillRect(16, 12, 32, 2);
-    x.fillStyle = "#24477f"; x.fillRect(18, 49, 28, 25);
-    x.fillStyle = "#f2f2f2"; x.fillRect(18, 52, 28, 3);
-  } else if (npc.role === "shadow") {
-    x.fillStyle = "#241c30"; x.fillRect(12, 2, 40, 16);
-    x.fillStyle = "#2e2440"; x.fillRect(16, 48, 32, 30);
-    x.fillStyle = "#8e1b2c"; x.fillRect(16, 60, 32, 3);
-  }
-  return c;
+function outfitForInterior(npc, type) {
+  if (npc.role === "soldier") return /RCC/.test(npc.trade || "") ? "rcc" : "legion";
+  if (npc.role === "sailor") return "sailor";
+  if (npc.role === "shadow" || type === "shadow") return "shadow";
+  if (npc.role === "archmage" || type === "university") return "scholar";
+  return "adventurer";
+}
+
+function interiorLook(npc, type, profile, house) {
+  const outfit = outfitForInterior(npc, type);
+  const look = citizenLook(profile.seed, { trade: profile.trade, role: npc.role, buildingType: type, house, outfit });
+  return { ...look, outfit };
 }
 
 export const ronanMethods = {
@@ -180,7 +173,7 @@ export const ronanMethods = {
       n.x = free.x; n.z = free.z;
       n.lastFormationTarget = null;
       n.sprite.position.set(n.x, n.baseY, n.z);
-      n.tagSprite.position.set(n.x, 1.98, n.z);
+      n.tagSprite.position.set(n.x, n.tagY ?? 1.98, n.z);
     });
     this.nearestNpc = null;
     this.cb.onNearestNpc?.(null);
@@ -219,7 +212,7 @@ export const ronanMethods = {
       n.x = s.x; n.z = s.z;
       n.lastFormationTarget = null;
       n.sprite.position.set(n.x, n.baseY, n.z);
-      n.tagSprite.position.set(n.x, 1.98, n.z);
+      n.tagSprite.position.set(n.x, n.tagY ?? 1.98, n.z);
     });
     this.scene.background = new THREE.Color(0x82c8fa);
     this.scene.fog.near = 20; this.scene.fog.far = 38;
@@ -402,14 +395,16 @@ export const ronanMethods = {
       const profile = rollNpcProfile({ id: raw.id, name: raw.name, seed: raw.seed, x: raw.x, z: raw.z, customTopics: this._interiorTopics(it, raw) });
       profile.trade = raw.trade || profile.trade;
       const mood = getNpcMood(profile.id, profile.baseMood, false);
-      const tex = canvasTex(uniformCanvas({ ...raw, seed: profile.seed }));
+      const look = interiorLook(raw, it.type, profile, it.building?.alignment?.house);
+      const tex = canvasTex(renderCharacter(look, { view: "front", mood: moodToIndex(mood) }));
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, alphaTest: 0.1 }));
-      sprite.scale.set(1.15, 1.72, 1);
       sprite.position.set(raw.x, 0.86, raw.z);
       const tagSprite = this._makeNameTag(profile.name, mood);
       tagSprite.position.set(raw.x, 1.98, raw.z);
       g.add(sprite, tagSprite);
-      this.npcs.push({ profile, x: raw.x, z: raw.z, baseY: 0.86, phase: raw.seed % 7, sprite, tex, tagSprite, interiorRole: raw.role, interior: true });
+      const npcObj = { profile, x: raw.x, z: raw.z, baseY: 0.86, phase: raw.seed % 7, sprite, tex, tagSprite, interiorRole: raw.role, interior: true };
+      dressNpc(npcObj, look);
+      this.npcs.push(npcObj);
     }
     this.worldGroup.add(g);
   },
