@@ -29,13 +29,14 @@ function ln(ctx, pts, color = INK, lw = 1.2) {
 }
 function limb(ctx, a, b, r0, r1, fill) {
   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+  const ang=Math.atan2(dy,dx);
   const nx=-dy/len,ny=dx/len;
   ctx.beginPath();
   ctx.moveTo(a[0]+nx*r0,a[1]+ny*r0);
   ctx.lineTo(b[0]+nx*r1,b[1]+ny*r1);
-  ctx.arc(b[0],b[1],r1,Math.atan2(ny,nx),Math.atan2(ny,nx)+Math.PI);
+  ctx.arc(b[0],b[1],r1,ang+Math.PI/2,ang-Math.PI/2,true);
   ctx.lineTo(a[0]-nx*r0,a[1]-ny*r0);
-  ctx.arc(a[0],a[1],r0,Math.atan2(ny,nx)+Math.PI,Math.atan2(ny,nx)+Math.PI*2);
+  ctx.arc(a[0],a[1],r0,ang-Math.PI/2,ang+Math.PI/2,true);
   ctx.closePath();
   ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=INK;ctx.lineWidth=1.7;ctx.stroke();
 }
@@ -51,8 +52,8 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
   const a=O.armor;
   const leather=mix(cfg.tunic,[124,80,44],0.64);
   const body=a==="leather"?leather:a==="chain"?"#8d949c":a==="plate"?"#a3abb3":a==="rogue"?"#4a3326":O.jacket;
-  const sleeve=a==="leather"||a==="rogue"?cfg.tunic:body;
-  const bracer=a==="plate"?"#8f979f":a==="chain"?"#7d848c":a==="robes"?body:a==="rogue"?"#3e2c22":"#6b4526";
+  const sleeve=a==="leather"||a==="rogue"?cfg.tunic:a==="scholar"?O.shirt:body;
+  const bracer=a==="plate"?"#8f979f":a==="chain"?"#7d848c":a==="robes"||a==="duster"||a==="reporter"||a==="billionaire"?body:a==="visor"?"#c99a2e":a==="paladin"?"#9f2828":a==="scholar"?cfg.skin:a==="rogue"?"#3e2c22":"#6b4526";
   const skin=cfg.skin,hair=cfg.hairColor,st=cfg.hairStyle;
   const drop=P.crouch*(L.dwarf?10:16)-P.air*2;
   const x=72;
@@ -64,11 +65,21 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
 
   // Cape and long hair behind the body.
   if(O.cape){
-    poly(ctx,[[x-4,sy],[x-depth-3,sy+5],[x-depth-(a==="rogue"?17:10),a==="rogue"?150:hip+36],[x+2,a==="rogue"?150:hip+36],[x+5,sy+4]],O.cape);
-    ln(ctx,[[x-depth-2,sy+12],[x-depth-8,a==="rogue"?147:hip+33]],dk(O.cape));
+    const pal=a==="paladin";
+    const botC=pal?154:a==="rogue"?150:hip+36;
+    const extC=pal?20:a==="rogue"?17:10;
+    poly(ctx,[[x-4,sy],[x-depth-3,sy+5],[x-depth-extC-stride*.5,botC],[x+2-stride*.3,botC],[x+5,sy+4]],O.cape);
+    ln(ctx,[[x-depth-2,sy+12],[x-depth-extC*.6-stride*.4,botC-3]],dk(O.cape));
   }
-  if(!O.hood&&(st===2||st===9)){
-    curve(ctx,[x-3,top+1, x-20,top+1,x-21,top+17,x-16,chin+15, x-15,chin+24,x-10,chin+28,x-4,chin+25, x-1,chin+15,x-2,top+14,x-3,top+1],dk(hair,0.08));
+  if(a==="duster"||a==="billionaire"){
+    const cBot=a==="duster"?150:143;
+    const cExt=a==="duster"?15:10;
+    poly(ctx,[[x-depth+1,waist-2],[x+depth-2,waist-2],[x+depth+4-stride*.3,cBot],[x-depth-cExt-stride*.5,cBot]],body);
+    ln(ctx,[[x-depth+2,waist+4],[x-depth-cExt*.5-stride*.4,cBot-3]],dk(body,.3),1.3);
+  }
+  if(!O.hood&&(st===2||st===9||st===14)){
+    const hBot=st===14?chin+35:chin+26;
+    curve(ctx,[x-3,top+1, x-20,top+1,x-21,top+17,x-16,chin+15, x-15,hBot-2,x-10,hBot+2,x-4,hBot-1, x-1,chin+15,x-2,top+14,x-3,top+1],dk(hair,0.08));
   }
 
   // Kneeling on one knee (catching breath): near knee raised with the foot planted ahead,
@@ -150,7 +161,24 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
   }else if(a==="rogue"){
     ln(ctx,[[x-depth+2,sy+3],[x+depth-3,waist]],"#2a1c12",2.3);
   }
-  const belt=a==="robes"?"#c9a043":a==="rogue"?"#3a2719":"#4e3119";
+  if(a==="reporter"){
+    poly(ctx,[[x+depth-6,sy+2],[x+depth+1,sy+9],[x+depth-2,waist+1],[x+depth-7,waist+1]],lt(body,.22),1.4);
+    ln(ctx,[[x+depth,sy+4],[x+depth+1,waist-1]],cfg.tunic,2.4);
+  }else if(a==="billionaire"){
+    poly(ctx,[[x-5,sy+1],[x-8,sy-7],[x+5,sy-6],[x+7,sy+4]],lt(body,.22),1.6);
+  }else if(a==="duster"){
+    poly(ctx,[[x-4,sy+1],[x-7,sy-5],[x+6,sy-5],[x+7,sy+5]],lt(body,.22),1.5);
+    ln(ctx,[[x+depth-1,sy+10],[x+depth-1,waist-2]],cfg.tunic,2.6);
+  }else if(a==="visor"){
+    poly(ctx,[[x-depth+1,sy+4],[x+depth,sy+4],[x+depth-1,sy+16],[x-depth+1,sy+16]],cfg.tunic,1.3);
+    ln(ctx,[[x-depth+3,sy+2],[x+depth-2,waist]], "#d4a638", 2.8);
+  }else if(a==="scholar"){
+    poly(ctx,[[x-depth-5,waist-2],[x-depth+3,waist-2],[x-depth+3,waist+14],[x-depth-5,waist+14]],"#7c4d29",1.5);
+    ln(ctx,[[x+depth-2,sy+2],[x-depth+1,waist+1]],"#6b4223",2.2);
+  }else if(a==="paladin"){
+    oval(ctx,x+2,sy+3,3,3,"#e6bd4e",1.3);
+  }
+  const belt=a==="robes"||a==="visor"||a==="paladin"?"#d4a638":a==="reporter"||a==="billionaire"?"#242026":a==="rogue"?"#3a2719":"#4e3119";
   poly(ctx,[[x-depth+1,waist-1],[x+depth-2,waist-1],[x+depth-2,waist+4],[x-depth+1,waist+4]],belt,1.3);
   poly(ctx,[[x+depth-5,waist-1.5],[x+depth-1,waist-1.5],[x+depth-1,waist+4.5],[x+depth-5,waist+4.5]],a==="chain"?"#b9c0c6":"#c9a043",1);
   if(a==="leather")poly(ctx,[[x-4,waist+4],[x+3,waist+4],[x+3,waist+12],[x-4,waist+12]],"#6b4526",1.3);
@@ -178,14 +206,17 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
 
   if(!O.hood){
     if(st!==7){
-      const low=st===2||st===9?chin+5:st===3?chin:chin-hh*.2;
+      const low=st===2||st===9||st===14?chin+6:st===3||st===12?chin+1:chin-hh*.2;
       curve(ctx,[x+fw*.85,top+hh*.29,
         x+fw*.9,top-2,x-bw*.8,top-4,x-bw*1.05,top+hh*.2,
         x-bw*1.65,top+hh*.5,x-bw*1.3,low,x-bw*.75,low+1,
         x-bw*.35,low,x-bw*.4,top+hh*.6,x-1,top+hh*.43,
         x+3,top+hh*.27,x+fw*.5,top+hh*.3,x+fw*.85,top+hh*.29],hair,1.8);
       ln(ctx,[[x+3,top+2],[x-6,top+5],[x-9,top+hh*.65]],dk(hair,.3),1.1);
-      if(st===1)for(const dx of [-7,-1,5])poly(ctx,[[x+dx-3,top+2],[x+dx-1,top-5],[x+dx+3,top+1]],hair,1.4);
+      if(st===1||st===13)for(const dx of (st===13?[-9,-4,1,6]:[-7,-1,5]))poly(ctx,[[x+dx-3,top+2],[x+dx-1,top-(st===13?8:5)],[x+dx+3,top+1]],hair,1.4);
+      if(st===11)ln(ctx,[[x+fw*.75,top+hh*.15],[x+fw*1.25,top+hh*.32],[x+fw*.95,top+hh*.40]],hair,2.0);
+      if(st===10)ln(ctx,[[x+fw*.6,top+hh*.15],[x-bw*.8,top+hh*.12]],lt(hair,.28),1.4);
+      if(st===12)poly(ctx,[[x+fw*.2,top],[x+fw*1.3,top+hh*.22],[x+fw*.7,top+hh*.36]],hair,1.4);
       if(st===4)for(const [dx,dy] of [[-10,7],[-11,13],[-7,1],[0,-1],[5,1]])oval(ctx,x+dx,top+dy,3.7,3.5,hair,1.3);
       if(st===5){limb(ctx,[x-bw,top+8],[x-bw-10,chin+5],3.8,2.5,hair);oval(ctx,x-bw-1,top+9,2.2,2.8,"#8e1b2c",1);}
       if(st===6)oval(ctx,x-4,top-3,5,4.5,hair,1.5);
@@ -199,6 +230,15 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
     oval(ctx,x+fw*.55,top+hh*.45,1.65,1.5,"#f3ead8",.8);
     ctx.fillStyle="#211a15";ctx.beginPath();ctx.arc(x+fw*.55+.5,top+hh*.45,1,0,Math.PI*2);ctx.fill();
     ln(ctx,[[x+fw*.3,top+hh*.35],[x+fw*.85,top+hh*.36]],dk(hair,.1),1.1);
+    if(O.visorBand){
+      poly(ctx,[[x-bw*.9,top+hh*.38],[x+fw*1.08,top+hh*.38],[x+fw*1.02,top+hh*.56],[x-bw*.85,top+hh*.54]],"#c99a2e",1.3);
+      ctx.fillStyle="#b5222a";ctx.fillRect(x+fw*.15,top+hh*.41,fw*.82,hh*.11);
+    }else if(O.headband){
+      poly(ctx,[[x-bw*.95,top+hh*.22],[x+fw*.95,top+hh*.22],[x+fw*.9,top+hh*.34],[x-bw*.9,top+hh*.34]],"#25232b",1.1);
+    }else if(O.spectacles){
+      ctx.strokeStyle="#1b1815";ctx.lineWidth=1.1;ctx.strokeRect(x+fw*.32,top+hh*.38,fw*.58,hh*.16);
+      ln(ctx,[[x-1,top+hh*.44],[x+fw*.32,top+hh*.44]],"#1b1815",1);
+    }
     ln(ctx,[[x+fw*.55,chin-hh*.17],[x+fw*.82,chin-hh*.18]],dk(skin,.5),1);
     if(cfg.race==="dwarf"&&!L.fem)poly(ctx,[[x-2,chin-5],[x+fw*.8,chin-4],[x+fw+1,chin+2],[x+3,chin+12],[x-3,chin+4]],hair,1.5);
     if(cfg.race==="orc")poly(ctx,[[x+fw*.6,chin-3],[x+fw*.75,chin-7],[x+fw*.9,chin-3]],"#f1ead8",.8);

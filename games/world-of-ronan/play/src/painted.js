@@ -56,13 +56,14 @@ function poseParams(pose, t = 0) {
 function capsule(ctx, x0, y0, x1, y1, r0, r1, fill, outline = true) {
   const dx = x1 - x0, dy = y1 - y0;
   const len = Math.hypot(dx, dy) || 1;
+  const ang = Math.atan2(dy, dx);
   const nx = -dy / len, ny = dx / len;
   ctx.beginPath();
   ctx.moveTo(x0 + nx * r0, y0 + ny * r0);
   ctx.lineTo(x1 + nx * r1, y1 + ny * r1);
-  ctx.arc(x1, y1, r1, Math.atan2(ny, nx), Math.atan2(-ny, -nx));
+  ctx.arc(x1, y1, r1, ang + Math.PI / 2, ang - Math.PI / 2, true);
   ctx.lineTo(x0 - nx * r0, y0 - ny * r0);
-  ctx.arc(x0, y0, r0, Math.atan2(-ny, -nx), Math.atan2(ny, nx));
+  ctx.arc(x0, y0, r0, ang - Math.PI / 2, ang + Math.PI / 2, true);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
@@ -149,132 +150,129 @@ function drawWeapon(ctx, id, x, y, ang, scale = 1) {
 }
 
 
-// Expressive 90s animated-series face: inked almond eyes, brows, angular nose, mouth.
+// Expressive 90s animated-series face (Bruce Timm / X-Men TAS): crisp ink, angled brows,
+// strong cheekbones, angular nose shadow, confident mouth. Normal friendly eyes only.
 export function paintFace(ctx, cfg, { headTop, chin, hw, headH, mood = 0 }) {
   const CX = 72;
   const fem = cfg.style === "feminine";
   const ei = (cfg.eyes ?? 1) | 0, ni = (cfg.nose ?? 4) | 0, mi = (cfg.mouth ?? 3) | 0;
-  const eyeY = headTop + headH * 0.47;
+  const eyeY = headTop + headH * 0.45;
   const noseY = headTop + headH * 0.66;
-  const mouthY = headTop + headH * 0.83;
+  const mouthY = headTop + headH * 0.82;
   const span = hw * 0.46;
-  const ew = 2.3 + (ei % 4) * 0.35;
-  const eh = 1.35 + ((ei >> 2) % 3) * 0.3;
-  const iris = ["#3b5f8a", "#3f6b3a", "#5a3a22", "#4a4a55", "#6a4a2a"][ei % 5];
+  const ew = 2.0 + (ei % 4) * 0.25;
+  const eh = 1.15 + ((ei >> 2) % 3) * 0.22;
+  const iris = ["#345987", "#3a6939", "#5c3b22", "#474a56", "#6b4a2b"][ei % 5];
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  // cheek cel shadow
-  ctx.fillStyle = dk(cfg.skin, 0.16);
+  // Crisp flat cel shadow on the right cheek & jaw plane
+  ctx.fillStyle = dk(cfg.skin, 0.19);
   ctx.beginPath();
-  ctx.moveTo(CX + hw * 0.42, eyeY + 1);
-  ctx.lineTo(CX + hw * 0.78, eyeY + 2);
-  ctx.lineTo(CX + hw * 0.55, mouthY + 1);
-  ctx.lineTo(CX + hw * 0.28, mouthY);
+  ctx.moveTo(CX + hw * 0.36, eyeY - 1);
+  ctx.lineTo(CX + hw * 0.88, eyeY + 1);
+  ctx.lineTo(CX + hw * 0.72, chin - 1.5);
+  ctx.lineTo(CX + hw * 0.22, chin - 0.5);
+  ctx.lineTo(CX + hw * 0.34, mouthY);
   ctx.closePath();
   ctx.fill();
   for (const side of [-1, 1]) {
     const ex = CX + side * span;
     // sclera
     ctx.beginPath();
-    ctx.moveTo(ex - ew, eyeY + 0.2);
-    ctx.quadraticCurveTo(ex, eyeY - eh - (fem ? 0.4 : 0), ex + ew, eyeY - 0.1);
-    ctx.quadraticCurveTo(ex, eyeY + eh, ex - ew, eyeY + 0.2);
+    ctx.moveTo(ex - ew, eyeY + 0.15);
+    ctx.quadraticCurveTo(ex, eyeY - eh - (fem ? 0.35 : 0.05), ex + ew, eyeY - 0.1);
+    ctx.quadraticCurveTo(ex, eyeY + eh * 0.9, ex - ew, eyeY + 0.15);
     ctx.closePath();
     ctx.fillStyle = "#f6f1e6";
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.15;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
-    // iris + pupil (normal, not glowing)
+    // iris + pupil (normal friendly eye, never glowing)
     ctx.beginPath();
-    ctx.ellipse(ex + side * 0.15, eyeY, eh * 0.72, eh * 0.85, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex + side * 0.1, eyeY, eh * 0.72, eh * 0.82, 0, 0, Math.PI * 2);
     ctx.fillStyle = iris;
     ctx.fill();
     ctx.beginPath();
-    ctx.ellipse(ex + side * 0.15, eyeY, eh * 0.34, eh * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex + side * 0.1, eyeY, eh * 0.34, eh * 0.45, 0, 0, Math.PI * 2);
     ctx.fillStyle = INK;
     ctx.fill();
-    // upper lid line
+    // bold upper lid line
     ctx.strokeStyle = INK;
-    ctx.lineWidth = fem ? 1.5 : 1.25;
+    ctx.lineWidth = fem ? 1.55 : 1.35;
     ctx.beginPath();
     ctx.moveTo(ex - ew - 0.3, eyeY + 0.1);
-    ctx.quadraticCurveTo(ex, eyeY - eh - 0.7, ex + ew + 0.6, eyeY - 0.4);
+    ctx.quadraticCurveTo(ex, eyeY - eh - 0.65, ex + ew + 0.5, eyeY - 0.35);
     ctx.stroke();
     if (fem) {
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 1.05;
       ctx.beginPath();
       ctx.moveTo(ex + side * ew, eyeY - 0.3);
-      ctx.lineTo(ex + side * (ew + 1.6), eyeY - 1.5);
+      ctx.lineTo(ex + side * (ew + 1.5), eyeY - 1.45);
       ctx.stroke();
     }
-    // brow
-    const browLift = mood === 0 ? -0.6 : mood === 2 ? 0.8 : 0;
-    const angry = mood === 2 ? side * 1.1 : 0;
-    ctx.strokeStyle = dk(cfg.hairColor || "#241c18", 0.15);
-    ctx.lineWidth = fem ? 1.15 : 1.7;
+    // bold angled 90s TAS brow
+    const browLift = mood === 0 ? -0.5 : mood === 2 ? 0.8 : 0;
+    const angry = mood === 2 ? side * 1.1 : side * 0.35;
+    ctx.strokeStyle = dk(cfg.hairColor || "#1a1410", 0.25);
+    ctx.lineWidth = fem ? 1.15 : 1.85;
     ctx.beginPath();
-    ctx.moveTo(ex - ew - 0.4, eyeY - eh - 2.2 + browLift - angry);
-    ctx.quadraticCurveTo(ex, eyeY - eh - 3.4 + browLift, ex + ew + 0.8, eyeY - eh - 2.0 + browLift + angry);
+    ctx.moveTo(ex - ew - 0.3, eyeY - eh - 1.9 + browLift - angry);
+    ctx.lineTo(ex + side * 0.3, eyeY - eh - 2.9 + browLift);
+    ctx.lineTo(ex + ew + 0.6, eyeY - eh - 1.7 + browLift + angry);
     ctx.stroke();
   }
-  // nose: angular 90s line
-  const nw = 1.3 + (ni % 5) * 0.35;
-  ctx.strokeStyle = dk(cfg.skin, 0.55);
-  ctx.lineWidth = 1.15;
+  // Sharp angular 90s nose bridge + underside shadow
+  const nw = 1.0 + (ni % 4) * 0.25;
+  ctx.strokeStyle = dk(cfg.skin, 0.56);
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.moveTo(CX - 0.4, eyeY + 2.2);
-  ctx.lineTo(CX - nw * 0.4, noseY);
-  ctx.lineTo(CX + nw, noseY + 0.6 + (ni % 3) * 0.3);
+  ctx.moveTo(CX - 0.2, eyeY + 1.8);
+  ctx.lineTo(CX - nw * 0.35, noseY);
+  ctx.lineTo(CX + nw * 0.9, noseY + 0.4);
   ctx.stroke();
-  if (ni % 2 === 0) {
-    ctx.beginPath();
-    ctx.moveTo(CX - nw - 0.6, noseY + 0.8);
-    ctx.quadraticCurveTo(CX, noseY + 1.8, CX + nw + 0.8, noseY + 0.7);
-    ctx.stroke();
-  }
-  // mouth
-  const mw = 2.6 + (mi % 5) * 0.55;
+  // Confident small 90s mouth
+  const mw = 2.1 + (mi % 4) * 0.35;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.25;
   ctx.beginPath();
   if (mood === 0 || mi % 3 === 0) {
-    ctx.moveTo(CX - mw, mouthY - 0.3);
-    ctx.quadraticCurveTo(CX, mouthY + 1.8 + (mi % 2), CX + mw, mouthY - 0.3);
+    ctx.moveTo(CX - mw, mouthY + 0.1);
+    ctx.quadraticCurveTo(CX, mouthY + 1.2, CX + mw, mouthY - 0.35);
   } else if (mood === 2 || mi % 3 === 1) {
-    ctx.moveTo(CX - mw, mouthY + 0.6);
-    ctx.quadraticCurveTo(CX, mouthY - 1.1, CX + mw, mouthY + 0.6);
+    ctx.moveTo(CX - mw, mouthY + 0.4);
+    ctx.quadraticCurveTo(CX, mouthY - 0.8, CX + mw, mouthY + 0.4);
   } else {
     ctx.moveTo(CX - mw, mouthY);
-    ctx.lineTo(CX + mw, mouthY + (mi % 2) * 0.4);
+    ctx.lineTo(CX + mw, mouthY - 0.25);
   }
   ctx.stroke();
   if (fem) {
     ctx.fillStyle = "#a33d48";
     ctx.beginPath();
-    ctx.moveTo(CX - mw + 0.4, mouthY);
-    ctx.quadraticCurveTo(CX, mouthY + 2.1, CX + mw - 0.4, mouthY);
-    ctx.quadraticCurveTo(CX, mouthY + 0.6, CX - mw + 0.4, mouthY);
+    ctx.moveTo(CX - mw + 0.3, mouthY);
+    ctx.quadraticCurveTo(CX, mouthY + 1.7, CX + mw - 0.3, mouthY);
+    ctx.quadraticCurveTo(CX, mouthY + 0.5, CX - mw + 0.3, mouthY);
     ctx.fill();
-  }
-  // jaw ink accent for masculine angular jaw
-  if (!fem) {
-    ctx.strokeStyle = dk(cfg.skin, 0.42);
-    ctx.lineWidth = 1;
+  } else {
+    // Crisp Bruce Timm chin-cleft / lower-lip shadow dash
+    ctx.strokeStyle = dk(cfg.skin, 0.48);
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
-    ctx.moveTo(CX - hw * 0.55, chin - 3.2);
-    ctx.lineTo(CX - hw * 0.28, chin - 1.2);
-    ctx.moveTo(CX + hw * 0.5, chin - 3.4);
-    ctx.lineTo(CX + hw * 0.22, chin - 1.2);
+    ctx.moveTo(CX - 1.4, mouthY + 2.1);
+    ctx.lineTo(CX + 1.4, mouthY + 2.1);
+    ctx.stroke();
+    // Subtle cheekbone ink accent on left cheek
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(CX - hw * 0.65, noseY - 0.5);
+    ctx.lineTo(CX - hw * 0.42, noseY + 1.6);
     ctx.stroke();
   }
   ctx.restore();
 }
 
-/**
- * Paint a character. Coordinates are the 144x168 design space.
- */
 export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
   WC = colors || null;
   const P = poseParams(pose, time);
@@ -304,28 +302,43 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
 
-  // ---------- cloak / cape behind
-  const sway = Math.sin(time * 3 + P.stride) * 2 + P.stride * 1.5;
-  if (O.cape || back) {
-    const capeCol = O.cape || null;
-    if (capeCol) {
-      const w = L.sh + 5;
-      outlined(ctx, (c) => {
-        c.moveTo(CX - L.sh + 2, shoulderY + 2);
-        c.quadraticCurveTo(CX - w - 2 + sway, hipY + 20, CX - w + sway * 1.5, hipY + 34);
-        c.lineTo(CX + w + sway * 1.5, hipY + 34);
-        c.quadraticCurveTo(CX + w + 2 + sway, hipY + 20, CX + L.sh - 2, shoulderY + 2);
-      }, capeCol);
-    }
+  // ---------- cloak / cape / flowing duster coat behind body
+  const sway = Math.sin(time * 3.4 + P.stride * 1.8) * (L.hero ? 3.2 : 2.0) + P.stride * (L.hero ? 3.0 : 1.6);
+  if (O.cape) {
+    const pal = O.armor === "paladin";
+    const w = L.sh + (pal ? 9 : 6);
+    const botY = pal ? groundY - 12 : hipY + 38;
+    const capePath = (c) => {
+      c.moveTo(CX - L.sh + 2, shoulderY + 2);
+      c.quadraticCurveTo(CX - w - 3 + sway, (shoulderY + botY) * 0.55, CX - w + sway * 1.5, botY);
+      c.quadraticCurveTo(CX + sway, botY + 4, CX + w + sway * 1.5, botY);
+      c.quadraticCurveTo(CX + w + 3 + sway, (shoulderY + botY) * 0.55, CX + L.sh - 2, shoulderY + 2);
+    };
+    outlined(ctx, capePath, O.cape, 2.5);
+    celShadow(ctx, capePath, O.cape, CX + L.sh * 0.35);
+    ctx.beginPath(); capePath(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  if ((O.dusterCoat || O.longCoat) && !back) {
+    // Open flowing trench coat / billionaire long coat tails framing the legs from behind
+    const coatCol = dk(O.dusterCoat || O.longCoat, 0.22);
+    const coatBot = groundY - (O.dusterCoat ? 16 : 24);
+    const flare = O.dusterCoat ? 11 : 7;
+    const coatPath = (c) => {
+      c.moveTo(CX - L.hp - 1, hipY - 4);
+      c.quadraticCurveTo(CX - L.hp - flare + sway * 0.7, (hipY + coatBot) * 0.55, CX - L.hp - flare - 2 + sway, coatBot);
+      c.lineTo(CX + L.hp + flare + 2 + sway, coatBot);
+      c.quadraticCurveTo(CX + L.hp + flare + sway * 0.7, (hipY + coatBot) * 0.55, CX + L.hp + 1, hipY - 4);
+    };
+    outlined(ctx, coatPath, coatCol, 2.4);
   }
 
   // ---------- long hair behind
-  const longBack = style === 2 || style === 9;
+  const longBack = style === 2 || style === 9 || style === 14;
   const hairSway = P.stride * 1.2;
   if (!O.hood && style !== 7) {
     if (longBack || back) {
-      const ext = style === 9 ? 11 : longBack ? 8 : 2;
-      const bottom = longBack ? chin + (style === 9 ? 30 : 24) : style === 3 ? chin + 7 : chin + 1;
+      const ext = style === 9 ? 11 : style === 14 ? 10 : longBack ? 8 : 2;
+      const bottom = longBack ? chin + (style === 14 ? 38 : style === 9 ? 32 : 25) : style === 3 ? chin + 7 : chin + 1;
       outlined(ctx, (c) => {
         c.moveTo(CX - hw - ext, headTop + 8);
         c.quadraticCurveTo(CX - hw - ext - 3 + hairSway, (headTop + bottom) / 2, CX - hw - ext + 2 + hairSway, bottom);
@@ -348,8 +361,8 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   const legs = [];
   for (const side of [-1, 1]) {
     const s = side < 0 ? P.stride : -P.stride;
-    const hipX = CX + side * (L.hp * 0.48);
-    let footX = CX + side * (L.hp * 0.5 + (heavy ? 2 : 0));
+    const hipX = CX + side * (L.hp * 0.50);
+    let footX = CX + side * (L.hp * 0.64 + (heavy ? 3 : 2.5));
     let footY = groundY - 3;
     let kneeBend = 0;
     if (P.air) {
@@ -389,14 +402,14 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   // draw back leg first (the one lifted / behind)
   legs.sort((a, b) => a.s - b.s);
   for (const lg of legs) {
-    const bootTop = lg.footY - (L.dwarf ? 8 : O.kneeBoots ? 18 : 12);
-    // thigh + shin
-    capsule(ctx, lg.hipX, hipY - 2, lg.kneeX, lg.kneeY, legR * 1.08, legR * 0.92, O.pants);
+    const bootTop = lg.footY - (L.dwarf ? 9 : O.kneeBoots ? 24 : 13);
+    // muscular athletic thigh + sculpted calf taper
+    capsule(ctx, lg.hipX, hipY - 2, lg.kneeX, lg.kneeY, legR * 1.18, legR * 0.86, O.pants);
     if (lg.kneelShin) {
       // Shin lies flat on the ground behind the knee.
-      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, lg.footY - 2, legR * 0.9, legR * 0.75, O.pants);
+      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, lg.footY - 2, legR * 0.88, legR * 0.7, O.pants);
     } else {
-      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, bootTop + 3, legR * 0.92, legR * 0.8, O.kneeBoots ? O.boots : O.pants);
+      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, bootTop + 3, legR * 0.92, legR * 0.72, O.kneeBoots ? O.boots : O.pants);
     }
     // inner shade
     ctx.save();
@@ -433,12 +446,12 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   const G_arms = [];
   for (const side of [-1, 1]) {
     const sw = (side < 0 ? P.arm : -P.arm);
-    const sx = CX + side * (L.sh - 1);
-    const sy = shoulderY + 5;
-    let ex = sx + side * (armR * 0.6 + (heavy ? 3 : 1));
-    let ey = sy + armLen * 0.5 + sw * 2;
-    let hx = ex + side * 0.5;
-    let hy = sy + armLen - sw * 3;
+    const sx = CX + side * (L.sh - 3.5);
+    const sy = shoulderY + 6;
+    let ex = sx + side * (armR * 0.85 + (heavy ? 3.5 : 2.6));
+    let ey = sy + armLen * 0.50 + sw * 2.2;
+    let hx = sx + side * (armR * 0.52 + (heavy ? 2.5 : 1.6));
+    let hy = sy + armLen * 0.98 - sw * 3.2;
     if (P.crouch) { hx -= side * 1; hy -= 4; ex += side * 2; }
     if (P.air) { ey -= 6; hy -= 14; ex += side * 4; hx += side * 6; }
     if (P.action === "melee") {
@@ -489,20 +502,30 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     }
     hands[side] = { x: hx, y: hy };
     G_arms.push({ sx, sy, ex, ey, hx, hy });
-    const sleeveEnd = 0.55;
-    const mx = sx + (ex - sx) * 0.9, my = sy + (ey - sy) * 0.9;
-    // upper arm (sleeve)
-    capsule(ctx, sx, sy, mx + (ex - mx) * sleeveEnd, my + (ey - my) * sleeveEnd, armR * 1.15, armR, O.jacket);
-    // forearm
-    capsule(ctx, ex, ey, hx, hy - 2, armR * 0.85, armR * 0.75, skin);
-    // bracer
-    ctx.save();
-    ctx.strokeStyle = "#7a5230"; ctx.lineWidth = armR * 1.2;
-    ctx.beginPath(); ctx.moveTo(ex + (hx - ex) * 0.15, ey + (hy - ey) * 0.15); ctx.lineTo(ex + (hx - ex) * 0.38, ey + (hy - ey) * 0.38); ctx.stroke();
-    ctx.restore();
-    // hand
-    ctx.beginPath(); ctx.ellipse(hx, hy, armR * 0.95, armR * 1.1, 0, 0, Math.PI * 2);
-    ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
+    const fullSleeve = O.armor === "duster" || O.armor === "visor" || O.armor === "reporter" || O.armor === "billionaire" || O.armor === "paladin";
+    const rolled = O.armor === "scholar";
+    const sleeveCol = rolled ? O.shirt : O.jacket;
+    const forearmCol = fullSleeve ? O.jacket : skin;
+    // muscular upper arm (deltoid -> bicep)
+    capsule(ctx, sx, sy, ex, ey, armR * 1.22, armR * 0.96, sleeveCol);
+    // sculpted forearm
+    capsule(ctx, ex, ey, hx, hy - 2, armR * 0.88, armR * 0.72, forearmCol);
+    if (!fullSleeve && !rolled) {
+      // fantasy bracer
+      ctx.save();
+      ctx.strokeStyle = "#7a5230"; ctx.lineWidth = armR * 1.18;
+      ctx.beginPath(); ctx.moveTo(ex + (hx - ex) * 0.15, ey + (hy - ey) * 0.15); ctx.lineTo(ex + (hx - ex) * 0.38, ey + (hy - ey) * 0.38); ctx.stroke();
+      ctx.restore();
+    }
+    // confident clenched fist / gloved hand
+    const gloveCol = O.armor === "visor" ? "#c99a2e" : O.armor === "billionaire" ? "#1a1a22" : O.armor === "paladin" ? "#9f2828" : O.armor === "duster" ? "#262328" : skin;
+    ctx.beginPath(); ctx.ellipse(hx, hy, armR * 0.92, armR * 1.05, 0, 0, Math.PI * 2);
+    ctx.fillStyle = gloveCol; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.9; ctx.stroke();
+    if (O.armor === "duster") {
+      // fingerless glove tip showing skin knuckles
+      ctx.beginPath(); ctx.arc(hx, hy + armR * 0.42, armR * 0.48, 0, Math.PI * 2);
+      ctx.fillStyle = skin; ctx.fill();
+    }
     // muscle hint
     if (L.b.arm > 1.3) {
       ctx.beginPath(); ctx.ellipse(sx + side * 1, sy + 7, armR * 0.9, 5, 0, 0, Math.PI * 2);
@@ -525,10 +548,10 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     c.quadraticCurveTo(CX - L.wa - belly, waistY, CX - L.ch - belly * 0.5, shoulderY + 12);
     c.quadraticCurveTo(CX - L.sh - 1 - belly * 0.4, shoulderY + 8, CX - L.sh + 3, shoulderY);
   };
-  outlined(ctx, torsoPath, O.jacket, 2.4);
-  celShadow(ctx, torsoPath, O.jacket, CX + L.ch * 0.35);
-  // re-stroke outline after shadow
-  ctx.beginPath(); torsoPath(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.stroke();
+  outlined(ctx, torsoPath, O.jacket, 2.6);
+  celShadow(ctx, torsoPath, O.jacket, CX + L.ch * 0.32);
+  // re-stroke bold silhouette outline after shadow
+  ctx.beginPath(); torsoPath(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.6; ctx.stroke();
   // shoulder highlight
   ctx.strokeStyle = lt(O.jacket, 0.22); ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(CX - L.sh + 4, shoulderY + 2); ctx.quadraticCurveTo(CX - L.sh * 0.4, shoulderY - 1, CX - 2, shoulderY - 1); ctx.stroke();
@@ -603,7 +626,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     ctx.fillStyle = O.trim; ctx.fillRect(CX - 1.5, shoulderY + 18, 3, 4);
   }
 
-  paintArmorBody(ctx, cfg, L, O, { CX, back, shoulderY, torsoBot, waistY, beltY, hipY, belly, torsoPath, groundY });
+  paintArmorBody(ctx, cfg, L, O, { CX, back, shoulderY, torsoBot, waistY, beltY, hipY, belly, torsoPath, groundY, sway });
   paintArmorArms(ctx, O, G_arms, armR);
 
   // ---------- head
@@ -618,19 +641,20 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   const headPath = (c) => {
     const top = headTop, bot = chin + 1;
     c.moveTo(CX, top);
-    c.bezierCurveTo(CX + hw + 1, top, CX + hw + 1, top + L.headH * 0.55, CX + hw - 1, top + L.headH * 0.72);
+    c.bezierCurveTo(CX + hw + 0.8, top, CX + hw + 0.8, top + L.headH * 0.50, CX + hw - 0.5, top + L.headH * 0.68);
     if (fem) {
-      c.quadraticCurveTo(CX + hw - 3, bot - 1, CX + 3, bot);
-      c.lineTo(CX - 3, bot);
-      c.quadraticCurveTo(CX - hw + 3, bot - 1, CX - hw + 1, top + L.headH * 0.72);
+      c.quadraticCurveTo(CX + hw - 2.2, bot - 1.2, CX + 2.4, bot);
+      c.lineTo(CX - 2.4, bot);
+      c.quadraticCurveTo(CX - hw + 2.2, bot - 1.2, CX - hw + 0.5, top + L.headH * 0.68);
     } else {
-      c.lineTo(CX + hw - 2.2, bot - L.headH * 0.22);
-      c.lineTo(CX + hw * 0.42, bot);
-      c.lineTo(CX - hw * 0.42, bot);
-      c.lineTo(CX - hw + 2.2, bot - L.headH * 0.22);
-      c.lineTo(CX - hw + 1, top + L.headH * 0.72);
+      // Iconic 90s animated-series chiseled square jaw
+      c.lineTo(CX + hw - 1.2, bot - L.headH * 0.25);
+      c.lineTo(CX + hw * 0.52, bot);
+      c.lineTo(CX - hw * 0.52, bot);
+      c.lineTo(CX - hw + 1.2, bot - L.headH * 0.25);
+      c.lineTo(CX - hw + 0.5, top + L.headH * 0.68);
     }
-    c.bezierCurveTo(CX - hw - 1, top + L.headH * 0.55, CX - hw - 1, top, CX, top);
+    c.bezierCurveTo(CX - hw - 0.8, top + L.headH * 0.50, CX - hw - 0.8, top, CX, top);
   };
   outlined(ctx, headPath, skin, 2.2);
   celShadow(ctx, headPath, skin, CX + hw * 0.45);
@@ -650,10 +674,10 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
       ctx.beginPath(); ctx.moveTo(CX - hw * 0.45, chin - hh * 0.16); ctx.quadraticCurveTo(CX, chin - hh * 0.05, CX + hw * 0.45, chin - hh * 0.16); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(CX, chin - hh * 0.12); ctx.lineTo(CX, chin + 1); ctx.stroke();
     } else {
-      const longBack2 = style === 2 || style === 9;
-      const napeY = style === 3 ? chin + hh * 0.22 : longBack2 ? chin + (style === 9 ? hh * 1.35 : hh * 1.1) : chin - hh * 0.02;
-      const ext = style === 9 ? 4.5 : longBack2 ? 3.5 : style === 4 ? 4 : 1.6;
-      const topLift = style === 1 ? 5 : style === 4 ? 4 : 2.5;
+      const longBack2 = style === 2 || style === 9 || style === 14;
+      const napeY = style === 3 ? chin + hh * 0.22 : style === 12 ? chin + hh * 0.16 : longBack2 ? chin + (style === 14 ? hh * 1.75 : style === 9 ? hh * 1.45 : hh * 1.15) : chin - hh * 0.02;
+      const ext = style === 9 ? 5.2 : style === 14 ? 4.8 : style === 12 ? 3.2 : longBack2 ? 3.8 : style === 4 ? 4 : 1.8;
+      const topLift = style === 13 ? 7 : style === 1 ? 5 : style === 4 || style === 12 ? 4.2 : 2.8;
       const cap = (c) => {
         c.moveTo(CX - hw - ext, headTop + hh * 0.62);
         c.bezierCurveTo(CX - hw - ext - 1, headTop - topLift, CX + hw + ext + 1, headTop - topLift, CX + hw + ext, headTop + hh * 0.62);
@@ -687,6 +711,16 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
       }
       ctx.strokeStyle = lt(hair, 0.26); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(CX - hw * 0.62, headTop + hh * 0.2); ctx.quadraticCurveTo(CX - hw * 0.35, headTop + hh * 0.02, CX - hw * 0.05, headTop + hh * 0.0 + 1); ctx.stroke();
+      if (style === 10) {
+        // Slick Back (Bruce Wayne): crisp swept-back comb sheen lines at crown
+        ctx.strokeStyle = lt(hair, 0.32); ctx.lineWidth = 1.25;
+        ctx.beginPath(); ctx.moveTo(CX - hw * 0.45, headTop + hh * 0.08); ctx.lineTo(CX - hw * 0.12, headTop + hh * 0.55); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(CX + hw * 0.25, headTop + hh * 0.08); ctx.lineTo(CX + hw * 0.12, headTop + hh * 0.55); ctx.stroke();
+      } else if (style === 11) {
+        // Side Part (Clark Kent): crisp parted crown line on left
+        ctx.strokeStyle = dk(hair, 0.52); ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(CX - hw * 0.35, headTop + hh * 0.04); ctx.quadraticCurveTo(CX - hw * 0.15, headTop + hh * 0.22, CX - hw * 0.05, headTop + hh * 0.38); ctx.stroke();
+      }
       if (style === 9) {
         ctx.fillStyle = "#f1eee6";
         ctx.beginPath();
@@ -697,8 +731,11 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
         ctx.closePath(); ctx.fill();
       }
       ctx.restore();
-      if (style === 1) {
-        for (const [dx, dy] of [[-9, -5], [-3, -8], [4, -8], [9, -4]]) {
+      if (style === 1 || style === 13) {
+        const sp = style === 13
+          ? [[-9, -6], [-5, -10], [0, -11], [5, -10], [9, -6]]
+          : [[-7, -5], [-2, -7], [3, -7], [7, -4]];
+        for (const [dx, dy] of sp) {
           ctx.beginPath(); ctx.moveTo(CX + dx - 3, headTop + 1); ctx.lineTo(CX + dx, headTop + dy); ctx.lineTo(CX + dx + 3, headTop + 1);
           ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
         }
@@ -754,41 +791,91 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   } else if (style !== 7) {
     if (!back) {
       const hairPath = (c) => {
-        c.moveTo(CX - hw - 2, headTop + 11);
-        c.quadraticCurveTo(CX - hw - 4, headTop - 5, CX, headTop - 4);
-        c.quadraticCurveTo(CX + hw + 4, headTop - 5, CX + hw + 2, headTop + 11);
-        c.lineTo(CX + hw - 1, headTop + 8);
-        c.quadraticCurveTo(CX + 4, headTop + 7, CX + 1, headTop + 4);
-        c.quadraticCurveTo(CX - 4, headTop + 9, CX - hw + 2, headTop + 7);
+        if (style === 10) {
+          // Slick Back (Bruce Wayne TAS): high clean forehead, sharp swept-back crown & temple sideburns
+          c.moveTo(CX - hw - 1.2, headTop + 7.5);
+          c.quadraticCurveTo(CX - hw - 2.6, headTop - 5.5, CX, headTop - 5.2);
+          c.quadraticCurveTo(CX + hw + 2.6, headTop - 5.5, CX + hw + 1.2, headTop + 7.5);
+          c.lineTo(CX + hw - 0.6, headTop + 4.2);
+          c.quadraticCurveTo(CX + hw * 0.45, headTop + 1.4, CX, headTop + 2.4);
+          c.quadraticCurveTo(CX - hw * 0.45, headTop + 1.4, CX - hw + 0.6, headTop + 4.2);
+        } else if (style === 11) {
+          // Side Part (Clark Kent TAS): clean gentleman side-part, open forehead, classic S-curl
+          c.moveTo(CX - hw - 1.4, headTop + 7.5);
+          c.quadraticCurveTo(CX - hw - 2.8, headTop - 5.5, CX - 0.5, headTop - 5.2);
+          c.quadraticCurveTo(CX + hw + 3.2, headTop - 5.6, CX + hw + 1.6, headTop + 7.5);
+          c.lineTo(CX + hw - 0.5, headTop + 4.2);
+          c.quadraticCurveTo(CX + 2, headTop + 1.8, CX - 3.2, headTop + 1.2);
+          c.quadraticCurveTo(CX - hw * 0.65, headTop + 3.8, CX - hw + 0.8, headTop + 4.8);
+        } else if (style === 12) {
+          // Swept Auburn (Gambit / Peter Parker TAS): stylish windswept layered bangs with open eyes
+          c.moveTo(CX - hw - 3.2, headTop + 9.5);
+          c.quadraticCurveTo(CX - hw - 5.0, headTop - 6.2, CX, headTop - 6.2);
+          c.quadraticCurveTo(CX + hw + 5.0, headTop - 6.2, CX + hw + 3.2, headTop + 9.5);
+          c.lineTo(CX + hw - 0.2, headTop + 6.0);
+          c.lineTo(CX + 3.5, headTop + 3.0);
+          c.lineTo(CX + 0.8, headTop + 6.4);
+          c.lineTo(CX - 2.8, headTop + 3.2);
+          c.lineTo(CX - hw + 0.8, headTop + 6.2);
+        } else if (style === 9) {
+          // Refined 90s X-Men Rogue Waves: big sweeping asymmetric crown & glamorous volume
+          c.moveTo(CX - hw - 4.5, headTop + 9.5);
+          c.bezierCurveTo(CX - hw - 7, headTop - 7.5, CX - 1, headTop - 8, CX + 3, headTop - 6);
+          c.bezierCurveTo(CX + hw + 7, headTop - 7, CX + hw + 5.5, headTop + 3, CX + hw + 4, headTop + 9.5);
+          c.lineTo(CX + hw - 0.5, headTop + 5.5);
+          c.quadraticCurveTo(CX + 2, headTop + 2.5, CX - 2, headTop + 1.5);
+          c.quadraticCurveTo(CX - hw * 0.7, headTop + 4.2, CX - hw + 0.5, headTop + 6.2);
+        } else {
+          c.moveTo(CX - hw - 1.8, headTop + 8);
+          c.quadraticCurveTo(CX - hw - 3.8, headTop - 5, CX, headTop - 4.8);
+          c.quadraticCurveTo(CX + hw + 3.8, headTop - 5, CX + hw + 1.8, headTop + 8);
+          c.lineTo(CX + hw - 0.8, headTop + 5.2);
+          c.quadraticCurveTo(CX + 3.5, headTop + 4.2, CX + 1, headTop + 2.0);
+          c.quadraticCurveTo(CX - 3.5, headTop + 5.6, CX - hw + 1.5, headTop + 4.8);
+        }
       };
-      outlined(ctx, hairPath, hair, 2);
-      // side locks
-      if (style === 2 || style === 9 || style === 3 || (fem && style !== 6)) {
-        const len = style === 9 ? 30 : style === 2 ? 24 : 12;
+      outlined(ctx, hairPath, hair, 2.0);
+      if (style === 11) {
+        // Iconic Clark Kent S-curl lock on forehead
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.9;
+        ctx.beginPath(); ctx.moveTo(CX - 2.4, headTop + 1.6); ctx.quadraticCurveTo(CX + 1.8, headTop + 4.4, CX - 0.8, headTop + 5.8); ctx.stroke();
+        ctx.strokeStyle = hair; ctx.lineWidth = 1.05;
+        ctx.beginPath(); ctx.moveTo(CX - 2.4, headTop + 1.6); ctx.quadraticCurveTo(CX + 1.8, headTop + 4.4, CX - 0.8, headTop + 5.8); ctx.stroke();
+      }
+      // Sculpted side waves / flowing locks framing the face
+      if (style === 2 || style === 9 || style === 14 || style === 12 || style === 3 || (fem && style !== 6 && style !== 10 && style !== 11)) {
+        const len = style === 14 ? 38 : style === 9 ? 34 : style === 2 ? 25 : style === 12 ? 14 : 12;
+        const flare = style === 9 ? 10.5 : style === 14 ? 9 : style === 12 ? 5.2 : 4.5;
         for (const side of [-1, 1]) {
           outlined(ctx, (c) => {
-            c.moveTo(CX + side * (hw - 1), headTop + 5);
-            c.quadraticCurveTo(CX + side * (hw + (style === 9 ? 9 : 5)), headTop + len * 0.5, CX + side * (hw + (style === 9 ? 6 : 3)) + hairSway, headTop + len);
-            c.quadraticCurveTo(CX + side * (hw + 1), headTop + len - 2, CX + side * (hw - 3), headTop + 12);
+            c.moveTo(CX + side * (hw - 0.5), headTop + 4);
+            c.bezierCurveTo(
+              CX + side * (hw + flare), headTop + len * 0.28,
+              CX + side * (hw + flare * 0.55), headTop + len * 0.65,
+              CX + side * (hw + flare * 0.85) + hairSway, headTop + len
+            );
+            c.quadraticCurveTo(CX + side * (hw + 1.2), headTop + len - 2, CX + side * (hw - 2.2), headTop + 11);
           }, hair, 1.8);
         }
       }
       if (style === 9) {
-        // silver streak
-        ctx.fillStyle = "#f1eee6";
-        ctx.beginPath();
-        ctx.moveTo(CX - hw + 1, headTop - 3);
-        ctx.quadraticCurveTo(CX - hw - 6, headTop + 8, CX - hw - 7, headTop + 28);
-        ctx.lineTo(CX - hw - 3, headTop + 28);
-        ctx.quadraticCurveTo(CX - hw - 2, headTop + 8, CX - hw + 5, headTop - 2);
-        ctx.closePath(); ctx.fill();
+        // Glamorous sweeping white/silver front streak (90s X-Men Rogue style)
+        outlined(ctx, (c) => {
+          c.moveTo(CX - hw + 1.5, headTop - 3.5);
+          c.bezierCurveTo(CX - hw - 6, headTop + 6, CX - hw - 8.5, headTop + 18, CX - hw - 6.5 + hairSway, headTop + 31);
+          c.lineTo(CX - hw - 2.5 + hairSway, headTop + 30);
+          c.bezierCurveTo(CX - hw - 3.8, headTop + 17, CX - hw - 2, headTop + 7, CX - hw + 4.8, headTop - 2.2);
+        }, "#f2efe7", 1.25);
       }
-      // hair shine lines (matte, thin)
+      // sharp matte 90s hair highlight
       ctx.strokeStyle = lt(hair, 0.28); ctx.lineWidth = 1.4;
-      ctx.beginPath(); ctx.moveTo(CX - hw + 4, headTop + 1); ctx.quadraticCurveTo(CX - 2, headTop - 2, CX + 3, headTop); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(CX - hw + 3, headTop + 0.5); ctx.quadraticCurveTo(CX - 1, headTop - 2.5, CX + 3.5, headTop - 0.2); ctx.stroke();
     }
-    if (style === 1) {
-      for (const [dx, dy] of [[-9, -5], [-3, -8], [4, -8], [9, -4]]) {
+    if (style === 1 || style === 13) {
+      const sp = style === 13
+        ? [[-8, -6], [-4.5, -10], [0, -11], [4.5, -10], [8, -6]]
+        : [[-7, -5], [-2, -7], [3, -7], [7, -4]];
+      for (const [dx, dy] of sp) {
         ctx.beginPath(); ctx.moveTo(CX + dx - 3, headTop + 1); ctx.lineTo(CX + dx, headTop + dy); ctx.lineTo(CX + dx + 3, headTop + 1);
         ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
       }
@@ -830,6 +917,43 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   // ---------- face
   if (!back && drawFace) {
     drawFace(ctx, { headTop, chin, hw, L });
+  if (!back) {
+    if (O.visorBand) {
+      // Sleek ruby-and-gold metallic visor band over the brow (pure band/visor, no eye imagery)
+      const vy = headTop + L.headH * 0.37;
+      const vh = L.headH * 0.23;
+      outlined(ctx, (c) => {
+        c.moveTo(CX - hw - 1.5, vy + 0.5);
+        c.lineTo(CX + hw + 1.5, vy + 0.5);
+        c.lineTo(CX + hw + 0.8, vy + vh + 1);
+        c.lineTo(CX, vy + vh + 2);
+        c.lineTo(CX - hw - 0.8, vy + vh + 1);
+      }, "#c99a2e", 1.7);
+      ctx.fillStyle = "#b5222a";
+      ctx.fillRect(CX - hw + 0.5, vy + 1.4, (hw - 0.5) * 2, vh - 0.8);
+      ctx.fillStyle = "#ea5b54";
+      ctx.fillRect(CX - hw + 2, vy + 1.9, hw * 0.9, 1.3);
+    } else if (O.headband) {
+      // Sleek dark headband across the brow (Cajun-Rogue Duster)
+      const hy = headTop + L.headH * 0.21;
+      outlined(ctx, (c) => {
+        c.moveTo(CX - hw - 1.2, hy);
+        c.lineTo(CX + hw + 1.2, hy);
+        c.lineTo(CX + hw + 0.8, hy + 3.2);
+        c.lineTo(CX - hw - 0.8, hy + 3.2);
+      }, "#25232b", 1.4);
+      ctx.fillStyle = "#9c6d4a";
+      ctx.fillRect(CX - 3, hy + 0.7, 6, 1.6);
+    } else if (O.spectacles) {
+      // Ultra-clean thin rectangular spectacles (Gentleman Reporter) — eyes stay bright & clear
+      const sy2 = headTop + L.headH * 0.45;
+      const sp = hw * 0.46;
+      ctx.strokeStyle = "#2b2520"; ctx.lineWidth = 0.85;
+      ctx.strokeRect(CX - sp - 2.9, sy2 - 1.9, 5.8, 3.7);
+      ctx.strokeRect(CX + sp - 2.9, sy2 - 1.9, 5.8, 3.7);
+      ctx.beginPath(); ctx.moveTo(CX - sp + 2.9, sy2 - 0.5); ctx.lineTo(CX + sp - 2.9, sy2 - 0.5); ctx.stroke();
+    }
+  }
     if (cfg.race === "dwarf" && !fem) {
       const mouthY = headTop + L.headH * 0.84;
       outlined(ctx, (c) => {
@@ -845,6 +969,15 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
         outlined(ctx, (c) => { c.moveTo(CX + side * 6 - 1.2, mouthY + 1); c.lineTo(CX + side * 6, mouthY - 4); c.lineTo(CX + side * 6 + 1.2, mouthY + 1); }, "#f1ead2", 1);
       }
     }
+  } else if (back && !O.hood && (O.visorBand || O.headband)) {
+    const by = headTop + L.headH * (O.visorBand ? 0.42 : 0.26);
+    const col = O.visorBand ? "#c99a2e" : "#25232b";
+    outlined(ctx, (c) => {
+      c.moveTo(CX - hw - 1.5, by);
+      c.lineTo(CX + hw + 1.5, by);
+      c.lineTo(CX + hw + 1.2, by + 3.2);
+      c.lineTo(CX - hw - 1.2, by + 3.2);
+    }, col, 1.4);
   } else if (back && cfg.race === "dwarf" && !fem && !O.hood) {
     // nothing
   }

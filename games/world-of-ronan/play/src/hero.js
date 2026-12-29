@@ -7,8 +7,11 @@ import { paintCharacter, paintFace } from "./painted.js";
 
 export const HERO_KEY = "casa_remake_hero_v1";
 // Index 8 is reserved for the citizen pilgrim cap.
-export const HAIR_STYLES = ["Short", "Spiky", "Long", "Bob", "Curly", "Ponytail", "Top Bun", "Bald", "Rogue Waves"];
-export const HAIR_STYLE_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9];
+export const HAIR_STYLES = [
+  "Short", "Spiky", "Long", "Bob", "Curly", "Ponytail", "Top Bun", "Bald", "Rogue Waves",
+  "Slick Back", "Side Part", "Swept Auburn", "Wild Spiked", "Long Flowing",
+];
+export const HAIR_STYLE_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14];
 
 export const SKINS = [
   ["Porcelain", "#fde4cc"], ["Light", "#f8d3b4"], ["Peach", "#f1c29b"], ["Warm", "#e6b087"],
@@ -40,6 +43,12 @@ export const ARMORS = [
   { id: "plate", name: "Steel Plate" },
   { id: "robes", name: "Mage Robes" },
   { id: "rogue", name: "Rogue Hood & Cloak" },
+  { id: "duster", name: "Cajun-Rogue Duster" },
+  { id: "visor", name: "Visor Captain" },
+  { id: "scholar", name: "Scholar Casual" },
+  { id: "reporter", name: "Gentleman Reporter" },
+  { id: "billionaire", name: "Noble Billionaire" },
+  { id: "paladin", name: "Caped Paladin" },
 ];
 export const ARMOR_IDS = ARMORS.map((a) => a.id);
 
@@ -99,7 +108,7 @@ export function randomHero() {
     mouth: Math.floor(Math.random() * 100),
     nose: Math.floor(Math.random() * 100),
     skin: any(SKINS)[1],
-    hairStyle: style === "feminine" ? any([2, 3, 5, 9]) : any(HAIR_STYLE_IDS),
+    hairStyle: style === "feminine" ? any([2, 3, 5, 9, 12, 14]) : any(HAIR_STYLE_IDS),
     hairColor: any(HAIRS)[1],
     tunic: any(TUNICS)[1],
     armor: any(ARMOR_IDS),
@@ -244,41 +253,85 @@ function comicInk(ctx) {
 function addOutline(ctx) { comicInk(ctx); }
 
 // Body-build shape multipliers: shoulders, chest, waist, hips, arm thickness, leg thickness.
-const BUILD_SHAPE = {
+// NPCs/companions keep the classic starting-point proportions; the Player Character gets
+// the chosen 90s animated-series heroic proportions (Bruce Timm / X-Men TAS / Spider-Man TAS).
+const NPC_BUILD_SHAPE = {
   wiry:     { sh: 0.86, ch: 0.84, wa: 0.82, hp: 0.86, arm: 0.72, leg: 0.80 },
   athletic: { sh: 1.00, ch: 1.00, wa: 0.92, hp: 1.00, arm: 1.00, leg: 1.00 },
   sturdy:   { sh: 1.12, ch: 1.14, wa: 1.16, hp: 1.14, arm: 1.18, leg: 1.16 },
   muscular: { sh: 1.36, ch: 1.32, wa: 1.04, hp: 1.12, arm: 1.55, leg: 1.26 },
   heavy:    { sh: 2.05, ch: 2.45, wa: 2.95, hp: 2.45, arm: 2.30, leg: 1.75 },
 };
+const HERO_BUILD_SHAPE = {
+  wiry:     { sh: 0.88, ch: 0.86, wa: 0.86, hp: 0.88, arm: 0.82, leg: 0.84 },
+  athletic: { sh: 1.00, ch: 1.00, wa: 0.94, hp: 1.00, arm: 1.00, leg: 1.00 },
+  sturdy:   { sh: 1.10, ch: 1.12, wa: 1.18, hp: 1.12, arm: 1.14, leg: 1.12 },
+  muscular: { sh: 1.24, ch: 1.22, wa: 1.00, hp: 1.08, arm: 1.32, leg: 1.18 },
+  heavy:    { sh: 1.62, ch: 1.88, wa: 2.35, hp: 1.92, arm: 1.72, leg: 1.46 },
+};
 
 const CX = 72;
 const BOTTOM = 165;
 
+function isHeroConfig(raw) {
+  if (!raw || typeof raw !== "object") return true;
+  if (raw.isHero === true) return true;
+  if (raw.isHero === false) return false;
+  if (raw.wealthy !== undefined) return false;
+  if (raw.outfit && raw.outfit !== "adventurer") return false;
+  if (!raw.armor) return false;
+  return true;
+}
+
 function layout(cfg) {
+  const hero = !!cfg._isHero;
   const dwarf = cfg.race === "dwarf";
   const fem = cfg.style === "feminine";
-  const b = BUILD_SHAPE[cfg.build] || BUILD_SHAPE.athletic;
   const heavy = cfg.build === "heavy";
-  const hs = dwarf ? 1.14 : 1;            // dwarves: bigger head relative to body
-  const headH = Math.round(22 * hs);
-  const headW = Math.round((fem ? 23 : 25) * hs * (heavy ? 1.08 : 1));
-  const legLen = dwarf ? 40 : 64;
-  const torsoLen = dwarf ? 40 : 46;
-  const neckLen = dwarf ? 4 : 6;
+  if (!hero) {
+    // Classic NPC / companion proportions (unchanged)
+    const b = NPC_BUILD_SHAPE[cfg.build] || NPC_BUILD_SHAPE.athletic;
+    const hs = dwarf ? 1.14 : 1;
+    const headH = Math.round(22 * hs);
+    const headW = Math.round((fem ? 23 : 25) * hs * (heavy ? 1.08 : 1));
+    const legLen = dwarf ? 40 : 64;
+    const torsoLen = dwarf ? 40 : 46;
+    const neckLen = dwarf ? 4 : 6;
+    const crotch = BOTTOM - legLen;
+    const shoulderY = crotch - torsoLen;
+    const chin = shoulderY - neckLen;
+    const headTop = chin - headH;
+    const base = dwarf ? 1.12 : 1;
+    const sh = Math.round((fem ? 17 : 19) * b.sh * base * (cfg.race === "orc" ? 1.08 : 1));
+    const ch = Math.round((fem ? 15 : 16) * b.ch * base);
+    let wa = Math.round((fem ? 11 : 13) * b.wa * base);
+    const hp = Math.round((fem ? 16 : 14) * b.hp * base);
+    if (fem && cfg.build === "athletic") wa = Math.round(wa * 0.92);
+    return { hero: false, dwarf, fem, heavy, headH, headW, legLen, crotch, shoulderY, chin, headTop, sh, ch, wa, hp,
+      armT: Math.max(4, Math.round((fem ? 5 : 6) * b.arm * base)),
+      legT: Math.round((fem ? 8 : 9) * b.leg * base), b };
+  }
+  // Chosen Player Character: ~7.9-8 heads tall 90s animated-series heroic anatomy
+  const b = HERO_BUILD_SHAPE[cfg.build] || HERO_BUILD_SHAPE.athletic;
+  const hs = dwarf ? 1.16 : 1;
+  const headH = Math.round(21 * hs);
+  const headW = Math.round((fem ? 16.5 : 18) * hs * (heavy ? 1.12 : 1));
+  const legLen = dwarf ? 48 : 78;
+  const torsoLen = dwarf ? 44 : 47;
+  const neckLen = dwarf ? 4 : 5;
   const crotch = BOTTOM - legLen;
   const shoulderY = crotch - torsoLen;
   const chin = shoulderY - neckLen;
   const headTop = chin - headH;
-  const base = dwarf ? 1.12 : 1;
-  const sh = Math.round((fem ? 17 : 19) * b.sh * base * (cfg.race === "orc" ? 1.08 : 1));
-  const ch = Math.round((fem ? 15 : 16) * b.ch * base);
-  let wa = Math.round((fem ? 11 : 13) * b.wa * base);
-  const hp = Math.round((fem ? 16 : 14) * b.hp * base);
+  const base = dwarf ? 1.08 : 1;
+  const sh = Math.min(44, Math.round((fem ? 19.5 : 26) * b.sh * base * (cfg.race === "orc" ? 1.06 : 1)));
+  const ch = Math.min(42, Math.round((fem ? 16 : 22) * b.ch * base));
+  let wa = Math.min(38, Math.round((fem ? 10 : 12.5) * b.wa * base));
+  const hp = Math.min(38, Math.round((fem ? 16.5 : 14) * b.hp * base));
   if (fem && cfg.build === "athletic") wa = Math.round(wa * 0.92);
-  return { dwarf, fem, heavy, headH, headW, legLen, crotch, shoulderY, chin, headTop, sh, ch, wa, hp,
-    armT: Math.max(4, Math.round((fem ? 5 : 6) * b.arm * base)),
-    legT: Math.round((fem ? 8 : 9) * b.leg * base), b };
+  return { hero: true, dwarf, fem, heavy, headH, headW, legLen, crotch, shoulderY, chin, headTop, sh, ch, wa, hp,
+    armT: Math.max(4, Math.round((fem ? 5.6 : 7.2) * b.arm * base)),
+    legT: Math.round((fem ? 9.2 : 11) * b.leg * base), b };
 }
 
 function outfitFor(cfg) {
@@ -300,12 +353,42 @@ function outfitFor(cfg) {
   if (o === "scholar") Object.assign(base, { cape: dark(tunic, 0.15) });
   if (fem && o === "adventurer" && cfg.build !== "heavy") base.cape = null;
   // Player armor choice only changes the adventurer outfit; NPC uniforms stay as they are.
-  if (o === "adventurer") {
+  if (o === "adventurer" && cfg._isHero !== false) {
     const a = ARMOR_IDS.includes(cfg.armor) ? cfg.armor : "leather";
     base.armor = a;
     if (a === "robes") Object.assign(base, { pants: dark(tunic, 0.35), boots: "#4a3020", kneeBoots: false });
     if (a === "rogue") Object.assign(base, { hood: dark(tunic, 0.42), cape: dark(tunic, 0.3), pants: "#3a3330", boots: "#3e2a1c", kneeBoots: false });
     if (a === "plate") Object.assign(base, { boots: "#4b4038", kneeBoots: false });
+    if (a === "duster") Object.assign(base, {
+      jacket: "#7b5336", jacketD: "#523522", jacketL: "#9c6d4a",
+      pants: "#23222b", boots: "#2c2320", belt: "#3d2a1c", trim: "#c99b44",
+      kneeBoots: true, dusterCoat: "#7b5336", headband: true,
+    });
+    if (a === "visor") Object.assign(base, {
+      jacket: "#1f3a6d", jacketD: "#14274c", jacketL: "#335694",
+      pants: "#1f3a6d", boots: "#c99a2e", belt: "#c99a2e", trim: "#d4a638",
+      kneeBoots: true, visorBand: true,
+    });
+    if (a === "scholar") Object.assign(base, {
+      jacket: tunic, jacketD: dark(tunic, 0.28), jacketL: light(tunic, 0.22),
+      shirt: "#f0e8d4", pants: "#574a3e", boots: "#4d3220", belt: "#4a2e1b",
+      trim: "#c8a258", kneeBoots: false, rolledSleeves: true,
+    });
+    if (a === "reporter") Object.assign(base, {
+      jacket: "#2e3c54", jacketD: "#1d2738", jacketL: "#455878",
+      shirt: "#f4f2ec", pants: "#283449", boots: "#241d1a", belt: "#2a201b",
+      trim: "#c9a64c", kneeBoots: false, spectacles: true,
+    });
+    if (a === "billionaire") Object.assign(base, {
+      jacket: "#21232d", jacketD: "#14161e", jacketL: "#353949",
+      shirt: "#dce0e8", pants: "#1c1e26", boots: "#18171c", belt: "#2c2a32",
+      trim: "#b89a52", kneeBoots: false, longCoat: "#21232d",
+    });
+    if (a === "paladin") Object.assign(base, {
+      jacket: tunic, jacketD: dark(tunic, 0.28), jacketL: light(tunic, 0.22),
+      pants: tunic, boots: "#9f2828", belt: "#d9a932", trim: "#e6bd4e",
+      cape: "#9f2828", kneeBoots: true,
+    });
   }
   return base;
 }
@@ -315,7 +398,9 @@ function outfitFor(cfg) {
  * frame = 0 standing, 1 or 2 alternating walking steps.
  */
 export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
-  const cfg = { ...DEFAULT_HERO, ...(config || {}) };
+  const hero = isHeroConfig(config);
+  const cfg = { ...DEFAULT_HERO, ...(config || {}), _isHero: hero };
+  if (!hero) cfg.armor = null;
   return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir, dirSign });
 }
 
@@ -344,6 +429,16 @@ function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, ele
   paintCharacter(h, cfg, L, O, { view, pose: poseName, time, mood, weapon, element, drawFace, colors, dir, dirSign });
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = "high";
+  if (L.hero) {
+    // Subtle warm matte hero rim-light (upper-left) + crisp outer ink pop so the PC stands out from NPCs
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.drawImage(hi, -1.1, -0.9, CHAR_W, CHAR_H);
+    ctx.globalCompositeOperation = "source-in";
+    ctx.fillStyle = "#fff1cc";
+    ctx.fillRect(0, 0, CHAR_W, CHAR_H);
+    ctx.restore();
+  }
   ctx.drawImage(hi, 0, 0, CHAR_W, CHAR_H);
   return c;
 }
@@ -702,7 +797,7 @@ function renderCharacterPixel(config, { view = "front", frame = 0, mood = 0, can
 
 /** Head crop rectangle (for face previews and portraits). */
 export function headCrop(config) {
-  const L = layout({ ...DEFAULT_HERO, ...(config || {}) });
+  const L = layout({ ...DEFAULT_HERO, ...(config || {}), _isHero: isHeroConfig(config) });
   const size = L.headH + 16;
   return { x: CX - size / 2, y: Math.max(0, L.headTop - 9), size };
 }
