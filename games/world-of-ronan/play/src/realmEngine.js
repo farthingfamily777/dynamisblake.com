@@ -1,3 +1,4 @@
+import { originalCameraMaterial } from "./cameraCollision.js";
 // A World of Ronan — Infinite Replayability RPG engine methods
 // Biome tinting, caves, 5 tracked quests, reputation, court audiences, level scaling,
 // difficulty, and Hardcore Survival hunger & thirst.
@@ -578,7 +579,7 @@ export const realmEngineMethods = {
     const masonry = BIOME_MASONRY[b.id];
     for (const mesh of chunk.group.children) {
       if (!mesh.isMesh) continue;
-      const type = Object.keys(this.openWorld.materials).find((k) => this.openWorld.materials[k] === mesh.material);
+      const type = Object.keys(this.openWorld.materials).find((k) => this.openWorld.materials[k] === originalCameraMaterial(mesh.material));
       if (!type) continue;
       const isGround = ["grass", "meadow", "dirt"].includes(type);
       const isMasonry = masonry && ["stone", "brick", "plaster", "cobble", "roof", "timber"].includes(type);

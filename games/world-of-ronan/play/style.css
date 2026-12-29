@@ -1993,3 +1993,9 @@ input, textarea, select { font-family: "Ronan Body", Georgia, serif; }
   white-space: nowrap;
 }
 body.big-text #kneel-line { font-size: 23px; }
+
+/* Keep the phone compass clear of the minimap and its lower shadow. */
+@media (max-width: 819px) {
+  #realm-compass { top: 128px; }
+  body.realm-hud #stealth-meter { top: 170px; }
+}

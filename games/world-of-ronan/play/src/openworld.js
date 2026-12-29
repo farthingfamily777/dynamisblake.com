@@ -351,14 +351,20 @@ export class OpenWorld {
     // Gate lintels are overhead and do not block walking.
     this.gateGroup = new THREE.Group();
     engine.worldGroup.add(this.gateGroup);
-    const b = new MeshBuilder();
-    for (let i = 13; i <= 18; i++) {
-      b.cube(i, 2, 0);
-      b.cube(i, 2, 31);
-      b.cube(0, 2, i);
-      b.cube(31, 2, i);
+    const gates = [
+      ["north", i => [i, 2, 0]],
+      ["south", i => [i, 2, 31]],
+      ["west", i => [0, 2, i]],
+      ["east", i => [31, 2, i]],
+    ];
+    for (const [side, pos] of gates) {
+      const b = new MeshBuilder();
+      for (let i = 13; i <= 18; i++) b.cube(...pos(i));
+      const gate = new THREE.Mesh(b.geometry(), this.material("timber"));
+      gate.name = "Town gate lintel: " + side;
+      gate.userData.cameraGate = true;
+      this.gateGroup.add(gate);
     }
-    this.gateGroup.add(new THREE.Mesh(b.geometry(), this.material("timber")));
   }
 
   material(type) {
@@ -476,7 +482,9 @@ export class OpenWorld {
       }
     }
     for (const [type, b] of Object.entries(builders)) {
-      group.add(new THREE.Mesh(b.geometry(), this.material(type)));
+      const chunkMesh = new THREE.Mesh(b.geometry(), this.material(type));
+      chunkMesh.userData.cameraLow = type === "timber";
+      group.add(chunkMesh);
     }
 
     const chunk = { key, cx, cz, data: d, group, props: [], npcs: [], foes: [], solids: [] };

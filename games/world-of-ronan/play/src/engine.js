@@ -17,6 +17,7 @@ import { collisionMethods, ACTOR_RADIUS } from "./collision.js";
 import { ronanMethods } from "./ronanEngine.js";
 import { realmEngineMethods } from "./realmEngine.js";
 import { createSkyDome, setSkyBiome } from "./sky.js";
+import { cameraCollisionMethods } from "./cameraCollision.js";
 
 const BLOCK_MAP = Object.fromEntries(BLOCK_CATALOG.map((b) => [b.id, b]));
 const PROP_MAP = Object.fromEntries(PROP_CATALOG.map((p) => [p.id, p]));
@@ -376,6 +377,7 @@ export class CasaEngine {
         mesh.setMatrixAt(idx, dummy.matrix);
       });
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.userData.cameraLow = type === "timber";
       this.worldGroup.add(mesh);
     }
 
@@ -1192,47 +1194,59 @@ export class CasaEngine {
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const fx = -Math.sin(yaw) * cp, fy = sp, fz = -Math.cos(yaw) * cp;
     const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-    const dist = this.interior ? 3.1 : 3.7;
+    const indoor = Boolean(this.interior);
+    const dist = indoor ? 2.45 : 3.7;
     // Scale the shoulder offset with the screen aspect so portrait phones keep the hero on screen,
     // slightly left of center, with the crosshair view clear.
     const aspect = this.camera.aspect || 1;
-    const shoulder = 0.72 * Math.max(0.3, Math.min(1, aspect / 1.35));
-    const pivotY = p.y + (p.sneaking ? 1.2 : kneel ? 1.05 : 1.52);
-    // Shoulder anchor, then back along the view direction.
+    let shoulder = (indoor ? 0.60 : 0.72) * Math.max(0.3, Math.min(1, aspect / 1.35));
+    const pivotY = p.y + (p.sneaking ? (indoor ? 1.1 : 1.2) : kneel ? (indoor ? 0.95 : 1.05) : (indoor ? 1.22 : 1.52));
+    const lift = indoor ? 0.02 : 0.22;
+    this._prepareCameraCollision(dist + 1.2);
+    const camBlocked = this._cameraBlocked;
+
+    // The shoulder itself must not cross a wall beside the hero.
+    if (this._cameraInterior !== this.interior) {
+      this._camDist = undefined;
+      this._cameraInterior = this.interior;
+    }
+    let safeShoulder = 0;
+    const sideSteps = Math.max(1, Math.ceil(shoulder / 0.08));
+    for (let i = 1; i <= sideSteps; i++) {
+      const q = shoulder * i / sideSteps;
+      if (camBlocked(p.x + rx * q, Math.max(0.3, pivotY + lift), p.z + rz * q)) break;
+      safeShoulder = q;
+    }
+    shoulder = safeShoulder;
     const ax = p.x + rx * shoulder, az = p.z + rz * shoulder;
-    const camBlocked = (x, y, z) => {
-      if (y < 0.25) return true;
-      const s = this._solidsNear(x, z, 1.6);
-      const r = 0.22;
-      for (const bx of s.boxes) {
-        const top = bx.top ?? Infinity;
-        const cx = Math.max(bx.x0, Math.min(x, bx.x1)), cz = Math.max(bx.z0, Math.min(z, bx.z1));
-        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r && y < (top === Infinity ? 3.4 : top) + 0.1) return true;
-      }
-      for (const c of s.circles) {
-        const top = typeof c.h === "number" ? c.h : 3.0;
-        const rr = r + c.r;
-        if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr && y < top + 0.1) return true;
-      }
-      if (s.bounds && (x < s.bounds.x0 + 0.1 || z < s.bounds.z0 + 0.1 || x > s.bounds.x1 - 0.1 || z > s.bounds.z1 - 0.1)) return true;
-      if (this.interior) {
-        const it = this.interior;
-        if (x < 1 || z < 1 || x > it.W - 1 || z > it.D - 1) return true;
-      }
-      return false;
-    };
+    const at = (d) => [ax - fx * d, Math.max(0.3, indoor ? Math.min(2.22, pivotY - fy * d + lift) : pivotY - fy * d + lift), az - fz * d];
+
     let use = dist;
     const steps = Math.ceil(dist / 0.1);
+    let previous = 0;
     for (let i = 1; i <= steps; i++) {
       const d = Math.min(dist, i * 0.1);
-      const x = ax - fx * d, y = pivotY - fy * d + 0.22, z = az - fz * d;
-      if (camBlocked(x, y, z)) { use = Math.max(0.35, d - 0.18); break; }
+      if (camBlocked(...at(d))) {
+        // Refine the contact, then leave a little clearance before the surface.
+        let lo = previous, hi = d;
+        for (let k = 0; k < 4; k++) {
+          const mid = (lo + hi) / 2;
+          if (camBlocked(...at(mid))) hi = mid; else lo = mid;
+        }
+        use = Math.max(0, lo - 0.03);
+        break;
+      }
+      previous = d;
     }
     // Ease back out smoothly after a wall, snap in quickly.
+    const safe = use;
     const prev = this._camDist ?? use;
     use = use < prev ? use : prev + (use - prev) * 0.12;
+    use = Math.min(use, safe);
+    // If the starting point itself is beside a wall, keep the camera on the hero's side.
+    const [cx, cy, cz] = use > 0 ? at(use) :
+      (camBlocked(p.x, pivotY + lift, p.z) ? [p.x, Math.max(0.3, pivotY), p.z] : at(0));
     this._camDist = use;
-    const cx = ax - fx * use, cy = Math.max(0.3, pivotY - fy * use + 0.22), cz = az - fz * use;
     this.camera.position.set(cx, cy, cz);
     this.camera.rotation.order = "YXZ";
     this.camera.rotation.y = yaw;
@@ -1249,6 +1263,7 @@ export class CasaEngine {
       // Very close: hide the hero entirely so the room stays readable.
       if (cd < 1.15) this.heroSprite.visible = false;
     }
+    this._finishCameraCutaway();
     this._selectHeroView();
   }
 
@@ -1378,3 +1393,5 @@ export class CasaEngine {
 }
 
 Object.assign(CasaEngine.prototype, aimMethods, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods, realmEngineMethods);
+
+Object.assign(CasaEngine.prototype, cameraCollisionMethods);

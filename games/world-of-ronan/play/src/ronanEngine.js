@@ -437,16 +437,20 @@ export const ronanMethods = {
       const ceil = new THREE.Mesh(new THREE.PlaneGeometry(it.W, it.D), new THREE.MeshLambertMaterial({ map: this.textures.timber, color: 0x8a6a4a, side: THREE.DoubleSide }));
       ceil.rotation.x = Math.PI / 2;
       ceil.position.set(it.W / 2, wallH, it.D / 2);
+      ceil.name = "Interior ceiling";
+      ceil.userData.cameraCeiling = true;
       g.add(ceil);
       const beamMat = new THREE.MeshLambertMaterial({ map: this.textures.timber, color: 0x6a4a30 });
       for (let z = 1.5; z < it.D - 0.5; z += 2.5) {
         const beam = new THREE.Mesh(new THREE.BoxGeometry(it.W - 2, 0.28, 0.3), beamMat);
         beam.position.set(it.W / 2, wallH - 0.16, z);
+        beam.userData.cameraCeiling = true;
         g.add(beam);
       }
       for (let x = 2; x < it.W - 1; x += 3.5) {
         const beam = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.22, it.D - 2), beamMat);
         beam.position.set(x, wallH - 0.4, it.D / 2);
+        beam.userData.cameraCeiling = true;
         g.add(beam);
       }
       // hanging lanterns
