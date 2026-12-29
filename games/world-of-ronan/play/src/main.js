@@ -1,4 +1,3 @@
-import { drawFirstPerson } from "./fpaint.js";
 // A World of Ronan (Later Earth) — Main Entrypoint
 import { audio } from "./audio.js";
 import { getPlayerState, resetKitPlayState, savePlayerState, getNpcMood, onStateChange } from "./backstories.js";
@@ -50,55 +49,26 @@ async function boot() {
       $("bar-mp").style.width = `${(hud.mp / hud.maxMp) * 100}%`;
       $("bar-st").style.width = `${(hud.stamina / hud.maxStamina) * 100}%`;
 
-      $("btn-hud-cam").textContent = hud.cameraMode === "first" ? "1st" : "3rd";
       const attackLabel = hud.stance === "magic" || hud.stance === "support" ? "Cast" : hud.stance === "ranged" ? "Shoot" : "Strike";
       if ($("btn-attack").textContent !== attackLabel) $("btn-attack").textContent = attackLabel;
       adventure?.refreshHud();
 
-      // Update first-person pixel weapon sprites
-      const fpLayer = $("fp-weapon-layer");
-      const showFp = engine.running && hud.cameraMode === "first";
-      fpLayer.classList.toggle("hidden", !showFp);
-      const fpCanvas = $("fp-canvas");
-      if (fpCanvas && showFp) {
-        const stance = hud.stance || "sword";
-        const load = hud.loadout || engine.loadout || {};
-        const activeAb = engine.activeAbility;
-        let id = load.melee || "sword";
-        if (stance === "sword" && ["sword", "axe", "mace", "halberd", "dagger"].includes(activeAb)) id = activeAb;
-        else if (stance === "ranged") id = ["bow", "crossbow", "knives", "throwaxe"].includes(activeAb) ? activeAb : (load.ranged || "bow");
-        else if (stance === "magic") id = ["fire", "lightning", "ice", "poison"].includes(activeAb) ? activeAb : (load.magic || "fire");
-        else if (stance === "spellsword") id = load.melee || "sword";
-        else if (stance === "support" || stance === "heal") {
-          id = ["heal", "shield", "tornado", "summon", "bonearcher", "wraith", "boneknight", "hymn", "charm", "ward", "dirge"].includes(activeAb)
-            ? activeAb : (load.support || "heal");
+      // Third person only: keep the old first-person weapon layer hidden and update the crosshair.
+      $("fp-weapon-layer")?.classList.add("hidden");
+      const xh = $("crosshair");
+      if (xh) {
+        const hudShown = !$("hud-layer").classList.contains("hidden");
+        xh.classList.toggle("hidden", !(engine.running && hudShown) || Boolean(engine.kneeling));
+        let onEnemy = false;
+        if (engine.running && hudShown && !engine.kneeling && engine.aimInfo) {
+          try { onEnemy = Boolean(engine.aimInfo().foe); } catch (_) { onEnemy = false; }
         }
-        const act = engine.fpAction;
-        let attack = null;
-        if (act) {
-          const u = (performance.now() / 1000 - act.start) / act.dur;
-          if (u >= 0 && u < 1) attack = u;
-        }
-        const hero = engine.heroConfig || {};
-        drawFirstPerson(fpCanvas.getContext("2d"), {
-          stance, id,
-          meleeId: load.melee || "sword",
-          magicId: load.magic || "fire",
-          t: performance.now() / 1000, attack,
-          dir: (act && act.dir) || "overhead",
-          dirSign: (act && act.dirSign != null) ? act.dirSign : 1,
-          walking: Boolean(engine.player.walking),
-          skin: hero.skin, sleeve: hero.tunic, armor: hero.armor || "leather",
-          colors: engine.weaponColors || null,
-        });
+        xh.classList.toggle("on-enemy", onEnemy);
       }
     },
-    onWeaponAnimate: () => {
-      const fp = $("fp-weapon-layer");
-      fp.classList.remove("swinging");
-      void fp.offsetWidth;
-      fp.classList.add("swinging");
-      setTimeout(() => fp.classList.remove("swinging"), 150);
+    onWeaponAnimate: () => {},
+    onKneel: (down) => {
+      $("kneel-overlay").classList.toggle("hidden", !down);
     },
     onNearestNpc: (npc) => {
       const btn = $("btn-talk-prompt");
@@ -372,7 +342,6 @@ async function boot() {
   });
 
   $("btn-hud-menu").addEventListener("click", openPauseMenu);
-  $("btn-hud-cam").addEventListener("click", () => engine.toggleCameraMode());
   $("btn-attack").addEventListener("click", () => engine.attackOrCast());
   $("btn-jump").addEventListener("click", () => engine.jump());
   $("btn-talk-prompt").addEventListener("click", () => openDialogue(engine.nearestNpc));

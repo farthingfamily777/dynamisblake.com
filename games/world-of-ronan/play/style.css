@@ -1953,3 +1953,43 @@ input, textarea, select { font-family: "Ronan Body", Georgia, serif; }
 }
 
 .hero-choice-armor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Crosshair */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  pointer-events: none;
+  z-index: 12;
+}
+#crosshair svg { display: block; }
+#crosshair.on-enemy .xh-line { stroke: #e23b2e; }
+#crosshair.on-enemy .xh-dot { fill: #e23b2e; }
+
+/* Kneel: slight dim with one short neutral line */
+#kneel-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(18, 13, 9, 0.38);
+  pointer-events: none;
+  z-index: 14;
+}
+#kneel-line {
+  position: absolute;
+  left: 50%;
+  top: 33%;
+  transform: translateX(-50%);
+  background: #f3e3bd;
+  color: #1d140a;
+  border: 3px solid #16110d;
+  box-shadow: 3px 3px 0 #16110d;
+  padding: 6px 14px;
+  font-family: "Ronan Body", Georgia, serif;
+  font-weight: 700;
+  font-size: 18px;
+  white-space: nowrap;
+}
+body.big-text #kneel-line { font-size: 23px; }

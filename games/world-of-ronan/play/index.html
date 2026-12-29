@@ -45,12 +45,30 @@
     </div>
   </div>
 
+  <!-- Crosshair: screen-center aim mark (ink-outlined plus with a dot) -->
+  <div id="crosshair" class="hidden" aria-hidden="true">
+    <svg viewBox="0 0 40 40" width="40" height="40">
+      <g class="xh-ink" stroke="#16110d" stroke-width="5" stroke-linecap="round">
+        <line x1="20" y1="4" x2="20" y2="13"/><line x1="20" y1="27" x2="20" y2="36"/>
+        <line x1="4" y1="20" x2="13" y2="20"/><line x1="27" y1="20" x2="36" y2="20"/>
+      </g>
+      <g class="xh-line" stroke="#fff6de" stroke-width="2.4" stroke-linecap="round">
+        <line x1="20" y1="4" x2="20" y2="13"/><line x1="20" y1="27" x2="20" y2="36"/>
+        <line x1="4" y1="20" x2="13" y2="20"/><line x1="27" y1="20" x2="36" y2="20"/>
+      </g>
+      <circle class="xh-ink" cx="20" cy="20" r="3.4" fill="#16110d"/>
+      <circle class="xh-dot" cx="20" cy="20" r="1.8" fill="#fff6de"/>
+    </svg>
+  </div>
+
+  <!-- Kneel overlay: the hero never dies; the screen dims while catching breath -->
+  <div id="kneel-overlay" class="hidden" aria-hidden="true"><div id="kneel-line">You catch your breath...</div></div>
+
   <!-- GAMEPLAY HUD -->
   <div id="hud-layer" class="hidden">
     <!-- Top-Left Controls -->
     <div id="hud-top-left" class="hud-cluster">
       <button id="btn-hud-menu" type="button" class="hud-btn">Menu</button>
-      <button id="btn-hud-cam" type="button" class="hud-btn">1st</button>
       <button id="btn-hud-bigtext" type="button" class="hud-btn">Aa</button>
       <button id="btn-hud-mute" type="button" class="hud-btn">SFX</button>
     </div>

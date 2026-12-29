@@ -162,6 +162,7 @@ export const combatMethods = {
   },
 
   attackOrCast() {
+    if(this.kneeling) return;
     if(this.player.attackCooldown>0) return;
     audio.unlock();
     const stance=this.player.stance;
@@ -181,13 +182,14 @@ export const combatMethods = {
       this.player.stamina=Math.max(0,this.player.stamina-(melee.id==="axe"?9:5));
       const fx=-Math.sin(this.player.yaw), fz=-Math.cos(this.player.yaw);
       this._burst(this.player.x+fx*1.3,this.player.y+1.1,this.player.z+fz*1.3,0xffe484,melee.id==="axe"?8:4,0.16);
-      for(const f of this.foes) {
+      // The swing lands on the enemy closest to the crosshair line within reach in front of the hero.
+      const aimFoe=this._meleeTarget(melee.range);
+      this.lastMeleeTarget=aimFoe?.id || null;
+      for(const f of (aimFoe ? [aimFoe] : [])) {
         if(!f.alive) continue;
         const dx=f.x-this.player.x, dz=f.z-this.player.z;
         const d=Math.hypot(dx,dz);
-        const dot=(dx*fx+dz*fz)/Math.max(0.01,d);
-        const wide=melee.id==="axe" || melee.id==="halberd";
-        if(d<melee.range && (dot>(wide?-0.15:0.25) || d<1.3)) {
+        if(d<melee.range + 0.01) {
           this._damageFoe(f,melee.dmg,{sneak:this.playerSneakAttack});
           if(melee.id==="axe") this._burst(f.x,f.baseY,f.z,0xffb347,20,0.38);
           if(melee.id==="mace" && f.alive) {
@@ -228,13 +230,15 @@ export const combatMethods = {
   },
 
   _launch(tex,dmg,speed,opts={}) {
-    const target=this._aimTarget(16);
+    // Shots leave the hero's hand and fly toward the point under the crosshair. No auto-targeting.
+    const target=null;
     const fx=-Math.sin(this.player.yaw), fz=-Math.cos(this.player.yaw);
-    const start=new THREE.Vector3(this.player.x+fx*0.55,this.player.y+1.15,this.player.z+fz*0.55);
-    let end;
-    if(target) end=new THREE.Vector3(target.x,target.sprite.position.y,target.z);
-    else end=new THREE.Vector3(this.player.x+fx*15,this.player.y+1.15+Math.sin(this.player.pitch)*15,this.player.z+fz*15);
-    const dir=end.clone().sub(start).normalize();
+    const rx=Math.cos(this.player.yaw), rz=-Math.sin(this.player.yaw);
+    const start=new THREE.Vector3(this.player.x+fx*0.5+rx*0.22,this.player.y+1.2,this.player.z+fz*0.5+rz*0.22);
+    const shot=this._shotVector(start);
+    const end=shot.end;
+    const dir=shot.dir;
+    this.lastShot={kind:opts.kind || "ranged", aim:end.toArray(), aimFoe:shot.aim.foe?.id || null, target:null};
     const spellTex={fire:"fire",ice:"iceCluster",poison:"poison"}[opts.kind];
     const mat=new THREE.SpriteMaterial({
       map:spellTex?comicTexture(spellTex):this.spriteTextures[tex],
@@ -258,25 +262,18 @@ export const combatMethods = {
   },
 
   _lightning(m) {
-    const target=this._aimTarget(15);
+    // Lightning strikes the point under the crosshair, and hits the enemy there if there is one.
     const fx=-Math.sin(this.player.yaw),fz=-Math.cos(this.player.yaw);
     const start=new THREE.Vector3(this.player.x+fx*0.5,this.player.y+1.1,this.player.z+fz*0.5);
-    let end;
-    if(target) end=target.sprite.position.clone();
-    else {
-      end=start.clone();
-      for(let i=1;i<=12;i++) {
-        const x=this.player.x+fx*i,z=this.player.z+fz*i;
-        if(this._isSolidAt(x,z)) break;
-        end.set(x,this.player.y+1.15,z);
-      }
-    }
-    // Block lightning at solid walls between the hero and the target.
+    const shot=this._shotVector(start, 18);
+    const target=shot.aim.foe;
+    let end=shot.end.clone();
+    // Block lightning at solid walls between the hero and the crosshair point.
     let blocked=false;
     const dist=start.distanceTo(end);
-    for(let t=0.5;t<dist;t+=0.5) {
+    for(let t=0.4;t<dist;t+=0.2) {
       const p=start.clone().lerp(end,t/dist);
-      if(this._wallAt(p.x,p.z)){end=p;blocked=true;break;}
+      if(this._wallAt(p.x,p.z) && p.y < 3.2){end=p;blocked=true;break;}
     }
     // Start the visual bolt farther forward, between the caster's raised hands.
     const visualStart=start.clone();
@@ -316,7 +313,7 @@ export const combatMethods = {
     const group=makeLightning(paths);
     this.worldGroup.add(group);
     (this.effects ||= []).push({obj:group,life:0.18,max:0.18,vx:0,vy:0,vz:0,lightning:true});
-    this.lastShot={kind:"lightning",target:target?.id || null};
+    this.lastShot={kind:"lightning",target:target?.id || null, aim:end.toArray()};
     this._burst(end.x,end.y,end.z,0xffe65c,14,0.2);
     if(target && !blocked) this._damageFoe(target,m.dmg,{sneak:this.playerSneakAttack});
   },
@@ -362,12 +359,6 @@ export const combatMethods = {
       const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vz)*dt/0.4));
       let hit=p.life<=0;
       for(let s=0;s<steps && !hit;s++) {
-        if(p.target && p.target.alive) {
-          const sp=p.sprite.position;
-          const desired=new THREE.Vector3(p.target.x-sp.x,p.target.sprite.position.y-sp.y,p.target.z-sp.z).normalize();
-          const speed=Math.hypot(p.vx,p.vy||0,p.vz);
-          p.vx=desired.x*speed;p.vy=desired.y*speed;p.vz=desired.z*speed;
-        }
         p.sprite.position.x+=p.vx*dt/steps;
         p.sprite.position.y+=(p.vy||0)*dt/steps;
         p.sprite.position.z+=p.vz*dt/steps;
@@ -444,8 +435,8 @@ export const combatMethods = {
       if(this.shield) {
         this.shield.position.set(this.player.x,this.player.y+0.9,this.player.z);
         this.shield.rotation.y+=dt*1.5;
-        this.shield.visible=this.player.cameraMode==="third" || this.player.shieldTime>0;
-        this.shield.material.opacity=this.player.cameraMode==="first"?0.12:0.38;
+        this.shield.visible=true;
+        this.shield.material.opacity=0.38;
       }
       if(this.player.shieldTime<=0)this._clearShield();
     }
@@ -504,7 +495,8 @@ export const combatMethods = {
       if(f.tornado) {
         const a=f.angle+(f.max-f.life)*9;
         const r=f.radius*(0.45+0.55*(1-f.life/f.max));
-        f.obj.position.set(this.player.x+Math.cos(a)*r,this.player.y+f.height,this.player.z+Math.sin(a)*r);
+        const tc=this.tornadoCenter || this.player;
+        f.obj.position.set(tc.x+Math.cos(a)*r,this.player.y+f.height,tc.z+Math.sin(a)*r);
       }
       f.baseOpacity=f.cloud?Math.min(0.88,Math.max(0,f.life)/1.2):Math.max(0,Math.min(1,f.life/f.max*1.5));
       if(f.obj.material) f.obj.material.opacity=f.baseOpacity;
@@ -562,6 +554,7 @@ export const combatMethods = {
   },
 
   castSupport(forcedId) {
+    if(this.kneeling) return false;
     if(this.player.attackCooldown>0)return false;
     audio.unlock();
     let s=item(this,"support");
@@ -607,8 +600,8 @@ export const combatMethods = {
       const aura=new THREE.Mesh(new THREE.RingGeometry(0.45,0.7,20),
         new THREE.MeshBasicMaterial({color:0xffd978,transparent:true,opacity:0.8,side:THREE.DoubleSide,depthWrite:false}));
       aura.rotation.x=-Math.PI/2;
-      let x=p.x-Math.sin(p.yaw)*1.2,z=p.z-Math.cos(p.yaw)*1.2;
-      if(this._isSolidAt(x,z)){x=p.x;z=p.z;}
+      const spot=this._aimGroundSpot(6);
+      let x=spot.x, z=spot.z;
       this.ally={x,z,life:25,cd:0,sprite,tag,aura};
       sprite.position.set(x,0.85,z);
       tag.position.set(x,1.95,z);
@@ -618,13 +611,15 @@ export const combatMethods = {
       this._burst(x,1,z,0xffdf85,16,0.24);
       this.cb.onToast?.("A friendly skeleton joins you for 25 seconds.");
     } else if(s.id==="tornado") {
+      const tc=this._aimGroundSpot(7);
+      this.tornadoCenter={x:tc.x,z:tc.z};
       for(let i=0;i<36;i++) {
-        this._effectSprite("fx_pixel",p.x,p.y+0.5,p.z,i%3===0?0xffffff:0xb8e5e8,0.28,0.9,
+        this._effectSprite("fx_pixel",tc.x,p.y+0.5,tc.z,i%3===0?0xffffff:0xb8e5e8,0.28,0.9,
           {tornado:true,angle:i/36*Math.PI*2,radius:2.2+(i%4)*0.8,height:0.2+(i%6)*0.35});
       }
       let count=0;
       for(const f of this.foes) {
-        if(f.alive && Math.hypot(f.x-p.x,f.z-p.z)<5.5) {
+        if(f.alive && Math.hypot(f.x-tc.x,f.z-tc.z)<5.5) {
           count++;
           this._damageFoe(f,24);
           if(f.alive)this._knock(f,2.8);
@@ -696,7 +691,10 @@ export const combatMethods = {
     aura.rotation.x=-Math.PI/2;
     const n=this.allies.length;
     const side=(n%2?1:-1)*(0.6+Math.floor(n/2)*0.8);
-    let x=p.x-Math.sin(p.yaw)*1.2+Math.cos(p.yaw)*side,z=p.z-Math.cos(p.yaw)*1.2-Math.sin(p.yaw)*side;
+    // Summons rise near the crosshair point, within a short range of the hero.
+    const spot=this._aimGroundSpot(6);
+    let x=spot.x+Math.cos(p.yaw)*side*0.6, z=spot.z-Math.sin(p.yaw)*side*0.6;
+    if(this._isSolidAt(x,z)){x=spot.x;z=spot.z;}
     if(this._isSolidAt(x,z)){x=p.x;z=p.z;}
     const a={kind,x,z,life:25,cd:0,dmg:d.dmg,sprite,tag,aura};
     sprite.position.set(x,0.85,z);

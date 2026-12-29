@@ -71,8 +71,19 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
     curve(ctx,[x-3,top+1, x-20,top+1,x-21,top+17,x-16,chin+15, x-15,chin+24,x-10,chin+28,x-4,chin+25, x-1,chin+15,x-2,top+14,x-3,top+1],dk(hair,0.08));
   }
 
-  // Legs: far leg first.
-  for(const far of [true,false]){
+  // Kneeling on one knee (catching breath): near knee raised with the foot planted ahead,
+  // far knee down on the ground with the shin lying back.
+  if(P.kneel){
+    const pants=a==="plate"?"#8f979f":a==="chain"?"#777f87":O.pants;
+    const boot=(fx,fy,far)=>poly(ctx,[[fx-4,fy-13],[fx+3.5,fy-13],[fx+4,fy-4],[fx+10,fy-1],[fx+10,fy+3],[fx-4.5,fy+3]],far?dk(O.boots):O.boots,1.6);
+    limb(ctx,[x-1,hip],[x+3,158],L.legT*.55,L.legT*.43,dk(pants));
+    limb(ctx,[x+3,158],[x-12,161],L.legT*.43,L.legT*.36,dk(pants));
+    boot(x-14,164,true);
+    limb(ctx,[x,hip],[x+15,hip+9],L.legT*.55,L.legT*.43,pants);
+    limb(ctx,[x+15,hip+9],[x+13,157],L.legT*.43,L.legT*.36,pants);
+    boot(x+12,162,false);
+  }
+  for(const far of P.kneel?[]:[true,false]){
     const s=far?-stride:stride;
     const knee=[x+s*0.55+(P.crouch?5:0)+(P.air?4:0),(hip+165)/2];
     const foot=[x+s+(far?-2:2),160-(P.air?(far?3:6):0)];

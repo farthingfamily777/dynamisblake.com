@@ -18,7 +18,7 @@ const dk = (hex, t = 0.25) => mix(hex, [22, 17, 13], t);
 const lt = (hex, t = 0.2) => mix(hex, [255, 246, 226], t);
 
 export const POSES = ["idle", "walk1", "walk2", "walk3", "walk4", "sneak", "sneak1", "sneak2", "jump", "land",
-  "melee1", "melee2", "melee3", "bow1", "bow2", "xbow", "throw1", "throw2", "cast1", "cast2"];
+  "kneel", "melee1", "melee2", "melee3", "bow1", "bow2", "xbow", "throw1", "throw2", "cast1", "cast2"];
 
 // Pose parameters. stride: leg phase (-1..1), arm: arm swing, crouch, lift, lean.
 function poseParams(pose, t = 0) {
@@ -35,6 +35,7 @@ function poseParams(pose, t = 0) {
     case "sneak2": p.crouch = 1; p.stride = -0.6; p.arm = -0.4; break;
     case "jump": p.air = 1; break;
     case "land": p.crouch = 0.55; break;
+    case "kneel": p.crouch = 2.3; p.kneel = 1; p.lean = 0.12; break;
     case "melee1": p.action = "melee"; p.phase = 0; break;
     case "melee2": p.action = "melee"; p.phase = 1; break;
     case "melee3": p.action = "melee"; p.phase = 2; break;
@@ -359,13 +360,31 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     if (P.crouch) {
       footX += side * 3;
     }
+    let kneelShin = false;
+    let kneeX0, kneeY0;
+    if (P.kneel) {
+      // One knee on the ground. Screen-left leg: knee down on the ground, shin lying back.
+      // Screen-right leg: foot planted forward, knee raised in front.
+      if (side < 0) {
+        kneeX0 = CX - L.hp * 0.7;
+        kneeY0 = groundY - 5;
+        footX = CX - L.hp * 0.7 - (back ? -12 : 12);
+        footY = groundY - 2;
+        kneelShin = true;
+      } else {
+        footX = CX + L.hp * 0.55 + (back ? -9 : 9);
+        footY = groundY - 3;
+      }
+    }
     // stride: one leg forward (shorter on screen, lifted), other planted back
     const lift = s > 0 ? s * 4 : 0;
     footY -= lift;
     footX += side * Math.abs(s) * 1.5;
-    const kneeX = (hipX + footX) / 2 + side * (P.crouch * 4 + kneeBend * 0.4) + (s > 0 ? -side * 0 : 0);
-    const kneeY = (hipY + footY) / 2 + (P.crouch ? 2 : 0);
-    legs.push({ side, hipX, footX, footY, kneeX, kneeY, s });
+    let kneeX = (hipX + footX) / 2 + side * (P.crouch * 4 + kneeBend * 0.4) + (s > 0 ? -side * 0 : 0);
+    let kneeY = (hipY + footY) / 2 + (P.crouch ? 2 : 0);
+    if (P.kneel && kneeX0 !== undefined) { kneeX = kneeX0; kneeY = kneeY0; }
+    if (P.kneel && side > 0) { kneeX = CX + L.hp * 0.55 + (back ? -13 : 13); kneeY = Math.min(groundY - 20, hipY + 12); }
+    legs.push({ side, hipX, footX, footY, kneeX, kneeY, s, kneelShin });
   }
   // draw back leg first (the one lifted / behind)
   legs.sort((a, b) => a.s - b.s);
@@ -373,7 +392,12 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     const bootTop = lg.footY - (L.dwarf ? 8 : O.kneeBoots ? 18 : 12);
     // thigh + shin
     capsule(ctx, lg.hipX, hipY - 2, lg.kneeX, lg.kneeY, legR * 1.08, legR * 0.92, O.pants);
-    capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, bootTop + 3, legR * 0.92, legR * 0.8, O.kneeBoots ? O.boots : O.pants);
+    if (lg.kneelShin) {
+      // Shin lies flat on the ground behind the knee.
+      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, lg.footY - 2, legR * 0.9, legR * 0.75, O.pants);
+    } else {
+      capsule(ctx, lg.kneeX, lg.kneeY, lg.footX, bootTop + 3, legR * 0.92, legR * 0.8, O.kneeBoots ? O.boots : O.pants);
+    }
     // inner shade
     ctx.save();
     ctx.strokeStyle = dk(O.pants, 0.28); ctx.lineWidth = 1.4;
@@ -443,7 +467,9 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
       else if (P.phase === 0) { ex = CX - 4; ey = sy + 10; hx = CX - 16; hy = sy + 8; }
       else { ex = sx + 4; ey = sy + 2; hx = sx - 2; hy = sy + 6; }
     } else if (P.action === "xbow") {
-      ex = CX + side * 12; ey = sy + 12; hx = CX + side * 4; hy = sy + 16;
+      // After firing, lower the crossbow to reload.
+      const lower = P.phase === 1 ? 10 : 0;
+      ex = CX + side * 12; ey = sy + 12 + lower * 0.6; hx = CX + side * 4; hy = sy + 16 + lower;
     } else if (P.action === "throw") {
       if (side > 0) {
         if (P.phase === 0) { ex = sx + 8; ey = sy - 2; hx = sx + 2; hy = sy - 14; }
@@ -867,7 +893,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
       ctx.beginPath(); ctx.moveTo(lh.x - 8, lh.y); ctx.lineTo(lh.x + 22, lh.y); ctx.stroke();
     }
   } else if (weapon && P.action === "xbow") {
-    drawWeapon(ctx, "crossbow", CX, (rh.y + lh.y) / 2 + 4, 0, 1);
+    drawWeapon(ctx, "crossbow", CX, (rh.y + lh.y) / 2 + 4, P.phase === 1 ? 0.45 : 0, 1);
   } else if (weapon && P.action === "throw") {
     if (P.phase === 0) drawWeapon(ctx, weapon === "throwaxe" ? "throwaxe" : "knives", rh.x, rh.y, 0.3, 0.9);
   } else if (weapon && !P.action && !back) {
@@ -994,6 +1020,52 @@ function drawCastSigil(ctx, element, phase, rh, lh, time) {
       ctx.quadraticCurveTo(mx + dx + 2.2, cy + dy + 1, mx + dx, cy + dy + 2.4);
       ctx.quadraticCurveTo(mx + dx - 2.2, cy + dy + 1, mx + dx, cy + dy - 3);
       inkFill(ctx, "#8ccf4a");
+    }
+    return;
+  }
+
+  // Bard songs: paired notes in each song's color, with a distinct shape.
+  const bardCol = { hymn: "#e0b341", charm: "#d46a88", ward: "#5c8ed6", dirge: "#7d60a8" }[element];
+  if (bardCol) {
+    const x = rh.x + 30, y = my + 24 - (phase === 2 ? 6 : 0);
+    const note = (nx, ny) => {
+      inkStroke(ctx, [[nx + 3, ny], [nx + 3, ny - 13], [nx + 8, ny - 10]], bardCol, 2);
+      ctx.beginPath(); ctx.ellipse(nx, ny, 4.2, 3.1, -0.35, 0, Math.PI * 2);
+      inkFill(ctx, bardCol);
+    };
+    note(x - 6, y + 3);
+    note(x + 6, y - 2);
+    if (element === "hymn") {
+      inkStroke(ctx, [[x, y - 23], [x, y - 17]], bardCol, 2);
+      inkStroke(ctx, [[x - 7, y - 20], [x - 4, y - 16]], bardCol, 2);
+      inkStroke(ctx, [[x + 7, y - 20], [x + 5, y - 16]], bardCol, 2);
+    } else if (element === "charm") {
+      ctx.beginPath();
+      ctx.moveTo(x, y + 14);
+      ctx.bezierCurveTo(x - 12, y + 7, x - 4, y + 2, x, y + 7);
+      ctx.bezierCurveTo(x + 4, y + 2, x + 12, y + 7, x, y + 14);
+      inkFill(ctx, bardCol);
+    } else if (element === "ward") {
+      sigilRing(ctx, lh.x - 27, y - 2, 9, bardCol, t);
+    } else {
+      inkStroke(ctx, [[x - 12, y + 11], [x - 4, y + 13], [x + 4, y + 11], [x + 12, y + 13]], bardCol, 2);
+      inkStroke(ctx, [[x - 9, y + 17], [x, y + 19], [x + 9, y + 17]], bardCol, 2);
+    }
+    return;
+  }
+
+  // Other necromancer summons: rising spectral shards in the summon's color.
+  const necCol = { bonearcher: "#c9a24a", wraith: "#82c8da", boneknight: "#b4bcc4" }[element];
+  if (necCol) {
+    const x = rh.x + 30, y = my + 24 - (phase === 2 ? 6 : 0);
+    sigilRing(ctx, lh.x - 27, y, 9, necCol, t);
+    for (const [dx, h] of [[-8, 9], [0, 17], [8, 9]]) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx, y - h * 0.6);
+      ctx.lineTo(x + dx + 3.5, y + h * 0.4);
+      ctx.lineTo(x + dx - 3.5, y + h * 0.4);
+      ctx.closePath();
+      inkFill(ctx, necCol);
     }
     return;
   }

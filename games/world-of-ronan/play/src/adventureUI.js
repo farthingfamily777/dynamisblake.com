@@ -452,8 +452,9 @@ export class AdventureUI {
     p.mp=clamp(finite(sp.mp,100),0,p.maxMp);
     p.stamina=clamp(finite(sp.stamina,100),0,p.maxStamina);
     p.stance=["sword","ranged","magic","spellsword","support"].includes(sp.stance)?sp.stance:"sword";
-    p.cameraMode=sp.cameraMode==="third"?"third":"first";
-    e.heroSprite.visible=p.cameraMode==="third";
+    p.cameraMode="third"; // third person only; old first-person saves load in third person
+    e.heroSprite.visible=true;
+    e.kneeling=false;e.kneelTimer=0;e.foeBackoff=0;
     p.sneaking=Boolean(sp.sneaking);
     e.openWorld.defeated=new Set(Array.isArray(s.defeated)?s.defeated:[]);
     e.openWorld.update(true);
@@ -516,8 +517,8 @@ export class AdventureUI {
       seed:cleanSeed(e.openWorld.seed),
       player:{
         x:p.x,y:0,z:p.z,yaw:p.yaw,pitch:p.pitch,
-        hp:p.hp,mp:p.mp,stamina:p.stamina,
-        stance:p.stance,cameraMode:p.cameraMode,sneaking:Boolean(p.sneaking),
+        hp:e.kneeling?Math.max(1,Math.round(p.maxHp*0.25)):Math.max(1,p.hp),mp:p.mp,stamina:p.stamina,
+        stance:p.stance,cameraMode:"third",sneaking:Boolean(p.sneaking),
       },
       state,
       moods:getAllMoods(),

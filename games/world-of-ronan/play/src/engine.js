@@ -1,4 +1,5 @@
 import { comicTexture, updateWorldFx } from "./comicFx.js";
+import { aimMethods } from "./aim.js";
 // A World of Ronan (Later Earth) — 2.5D Pixel-Art Three.js Engine
 import * as THREE from "../vendor/three.module.min.js";
 import { defaultHudSlots } from "./loadout.js";
@@ -100,7 +101,7 @@ export class CasaEngine {
       stamina: 100,
       maxStamina: 100,
       stance: "sword", // "sword" | "magic" | "spellsword"
-      cameraMode: "first", // "first" | "third"
+      cameraMode: "third", // third person only
       attackCooldown: 0,
       invulnTimer: 0,
       stepTimer: 0,
@@ -187,8 +188,6 @@ export class CasaEngine {
       } else if (code === "KeyR" || code === "Tab") {
         e.preventDefault();
         this.cycleStance();
-      } else if (code === "KeyV") {
-        this.toggleCameraMode();
       } else if ((code === "ShiftLeft" || code === "ShiftRight" || code === "KeyC") && !e.repeat) {
         this.toggleSneak();
       }
@@ -202,7 +201,11 @@ export class CasaEngine {
     c.addEventListener("pointerdown", (e) => {
       if (!this.running || this.paused) return;
       audio.unlock();
+      // Touch: only drags on the right side of the screen turn and tilt the camera.
+      if (e.pointerType === "touch" && e.clientX < window.innerWidth * 0.42) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       this.draggingLook = true;
+      this._lookMoved = 0;
       this.lastPointer = { x: e.clientX, y: e.clientY };
       this._downPos = { x: e.clientX, y: e.clientY, t: performance.now() };
       c.setPointerCapture?.(e.pointerId);
@@ -212,8 +215,9 @@ export class CasaEngine {
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
+      this._lookMoved = (this._lookMoved || 0) + Math.abs(dx) + Math.abs(dy);
       this.player.yaw -= dx * 0.0055;
-      this.player.pitch = clamp(this.player.pitch - dy * 0.004, -0.55, 0.55);
+      this.player.pitch = clamp(this.player.pitch - dy * 0.004, -0.95, 0.7);
     });
     const endDrag = (e) => {
       if (!this.draggingLook) return;
@@ -229,6 +233,20 @@ export class CasaEngine {
     };
     c.addEventListener("pointerup", endDrag);
     c.addEventListener("pointercancel", endDrag);
+
+    // Desktop mouse look: a click on the world locks the pointer; moving the mouse aims.
+    c.addEventListener("click", (e) => {
+      if (!this.running || this.paused) return;
+      if (document.pointerLockElement === c) return;
+      if ((this._lookMoved || 0) > 6) return;
+      try { c.requestPointerLock?.(); } catch (_) { /* pointer lock unavailable */ }
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (document.pointerLockElement !== c || !this.running || this.paused) return;
+      const dx = e.movementX || 0, dy = e.movementY || 0;
+      this.player.yaw -= dx * 0.0026;
+      this.player.pitch = clamp(this.player.pitch - dy * 0.0022, -0.95, 0.7);
+    });
   }
 
   setJoystick(nx, ny) {
@@ -454,7 +472,7 @@ export class CasaEngine {
     }));
     this.heroSprite.scale.set(1.1, 1.65, 1);
     this.applyHeroSize();
-    this.heroSprite.visible = this.player.cameraMode === "third";
+    this.heroSprite.visible = true;
     this.worldGroup.add(this.heroSprite);
     this.player.walking = false;
     this.player.walkTime = 0;
@@ -569,9 +587,9 @@ export class CasaEngine {
     const toCameraX = this.camera.position.x - this.player.x;
     const toCameraZ = this.camera.position.z - this.player.z;
     const facingCamera = forwardX * toCameraX + forwardZ * toCameraZ;
-    let view = this.player.cameraMode === "first" || facingCamera <= 0 ? "back" : "front";
+    let view = facingCamera <= 0 ? "back" : "front";
     const acting = this.heroAction && performance.now() / 1000 - this.heroAction.start < this.heroAction.dur;
-    if (this.player.cameraMode === "third" && this.player.walking && this.player.sideStep && !acting) {
+    if (this.player.walking && this.player.sideStep && !acting) {
       view = this.player.sideStep < 0 ? "left" : "right";
     }
     let frame = 0;
@@ -602,6 +620,7 @@ export class CasaEngine {
       if (act.kind === "throw") return { pose: stage === 0 ? "throw1" : "throw2", weapon: act.weapon };
       if (act.kind === "cast") return { pose: ["cast1", "cast2", "cast3"][stage], element: act.weapon, weapon: act.weapon };
     }
+    if (this.kneeling) return { pose: "kneel" };
     if (!p.grounded) return { pose: "jump" };
     if (this.landTimer > 0) return { pose: "land" };
     if (p.sneaking) {
@@ -721,10 +740,38 @@ export class CasaEngine {
     this.paused = Boolean(flag);
   }
 
+  // The hero never dies. At 0 HP the hero drops to one knee, nearby foes back off,
+  // and after about 4 seconds the hero stands up with 25% HP and a moment of safety.
+  beginKneel() {
+    if (this.kneeling) return;
+    this.kneeling = true;
+    this.kneelTimer = 4.0;
+    this.foeBackoff = 4.0;
+    this.player.hp = 0;
+    this.heroAction = null;
+    this.cb.onKneel?.(true);
+  }
+
+  _updateKneel(dt) {
+    this.foeBackoff = Math.max(0, (this.foeBackoff || 0) - dt);
+    if (!this.kneeling) return;
+    this.kneelTimer -= dt;
+    this.player.hp = 0;
+    if (this.kneelTimer <= 0) {
+      this.kneeling = false;
+      this.kneelTimer = 0;
+      this.player.hp = Math.max(1, Math.round(this.player.maxHp * 0.25));
+      this.player.invulnTimer = Math.max(this.player.invulnTimer || 0, 2.5);
+      this.cb.onKneel?.(false);
+      this.cb.onProgress?.("recover");
+    }
+  }
+
+  // The game is third person only. Kept so older callers do nothing harmful.
   toggleCameraMode() {
-    this.player.cameraMode = this.player.cameraMode === "first" ? "third" : "first";
+    this.player.cameraMode = "third";
     if (this.heroSprite) {
-      this.heroSprite.visible = this.player.cameraMode === "third";
+      this.heroSprite.visible = true;
     }
     this._updateCamera(0);
     audio.playSfx("camera_flip_whoosh", 0.7);
@@ -732,6 +779,7 @@ export class CasaEngine {
   }
 
   jump() {
+    if (this.kneeling) return;
     if (!this.player.grounded || this.player.stamina < 8) return;
     this.player.vy = 6.9; // Bouncy, joyful jump!
     this.player.grounded = false;
@@ -846,6 +894,7 @@ export class CasaEngine {
   }
 
   _tick(dt, t) {
+    this._updateKneel?.(dt);
     // 1. Movement input (keyboard + touch joystick)
     let moveFwd = 0;
     let moveRight = 0;
@@ -858,6 +907,7 @@ export class CasaEngine {
 
     moveFwd -= this.joy.y;
     moveRight += this.joy.x;
+    if (this.kneeling) { moveFwd = 0; moveRight = 0; }
 
     const mag = Math.hypot(moveFwd, moveRight);
     if (mag > 1) {
@@ -975,7 +1025,17 @@ export class CasaEngine {
       const dist = Math.hypot(dx, dz);
       if (dist < 10) nearFoe = true;
 
-      if (foe.stun > 0) {
+      if (this.foeBackoff > 0 && Math.hypot(foe.x - this.player.x, foe.z - this.player.z) < 9) {
+        // The hero is catching their breath: nearby foes stop attacking and back off.
+        const bx = foe.x - this.player.x, bz = foe.z - this.player.z;
+        const bd = Math.hypot(bx, bz) || 1;
+        if (bd < 6.5) {
+          const step = foe.def.speed * dt * 0.9;
+          const bm = this._slideMove(foe.x, foe.z, (bx / bd) * step, (bz / bd) * step, ACTOR_RADIUS);
+          foe.x = bm.x;
+          foe.z = bm.z;
+        }
+      } else if (foe.stun > 0) {
         // Stunned foes cannot move or attack.
       } else if (foe.chunk && Math.hypot(foe.x - foe.homeX, foe.z - foe.homeZ) > 14) {
         const hx = foe.homeX - foe.x, hz = foe.homeZ - foe.z;
@@ -1003,7 +1063,9 @@ export class CasaEngine {
             this._burst(this.player.x, this.player.y + 1, this.player.z, 0x65c8ff, 6, 0.18);
             if (this.player.shieldPower <= 0) this._clearShield();
           }
-          this.player.hp = Math.max(10, this.player.hp - damage);
+          if (this.kneeling) continue;
+          this.player.hp = Math.max(0, this.player.hp - damage);
+          if (this.player.hp <= 0) this.beginKneel();
           this.cb.onProgress?.("combat");
           audio.playSfx("bug_hiss", 0.6);
           this.spawnBurst(this.player.x, this.player.y + 1.0, this.player.z, "hit", 5, 0xff6040);
@@ -1112,37 +1174,80 @@ export class CasaEngine {
     if (changed) savePlayerState(st, this.isKitPlay);
   }
 
+  // Over-the-shoulder third-person camera. The camera looks along the hero's aim (yaw and pitch),
+  // so the crosshair at screen center is exactly the camera's forward ray. The camera sits to the
+  // hero's right, which puts the hero slightly left of center and keeps the crosshair view clear.
   _updateCamera(t) {
-    const crouch = this.player.sneaking ? 0.72 : 1;
-    const eyeY = this.player.y + (this.player.sneaking ? 0.95 : 1.38);
+    const p = this.player;
+    p.cameraMode = "third";
+    const kneel = Boolean(this.kneeling);
+    const crouch = p.sneaking ? 0.72 : kneel ? 0.8 : 1;
     if (this.heroSprite) {
       const hs = this.heroSize || { w: 1.1, h: 1.65 };
       this.heroSprite.scale.set(hs.w, hs.h * crouch, 1);
-      this.heroSprite.position.set(this.player.x, this.player.y + (hs.h / 2) * crouch, this.player.z);
+      this.heroSprite.position.set(p.x, p.y + (hs.h / 2) * crouch, p.z);
+      this.heroSprite.visible = true;
     }
-    if (this.player.cameraMode === "first") {
-      this.camera.position.set(this.player.x, eyeY, this.player.z);
-      this.camera.rotation.order = "YXZ";
-      this.camera.rotation.y = this.player.yaw;
-      this.camera.rotation.x = this.player.pitch;
-    } else {
-      let dist = 4.2;
-      let cx = this.player.x + Math.sin(this.player.yaw) * dist;
-      let cz = this.player.z + Math.cos(this.player.yaw) * dist;
-      if (this.interior) {
-        // Keep the third-person camera inside the room, in front of the walls.
-        const it = this.interior;
-        for (let d = 4.2; d >= 0.6; d -= 0.2) {
-          const tx = this.player.x + Math.sin(this.player.yaw) * d;
-          const tz = this.player.z + Math.cos(this.player.yaw) * d;
-          if (!it.blocked(tx, tz, 0.25) && tx > 1 && tz > 1 && tx < it.W - 1 && tz < it.D - 1) { dist = d; break; }
-          dist = 0.6;
-        }
-        cx = this.player.x + Math.sin(this.player.yaw) * dist;
-        cz = this.player.z + Math.cos(this.player.yaw) * dist;
+    const yaw = p.yaw, pitch = p.pitch || 0;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const fx = -Math.sin(yaw) * cp, fy = sp, fz = -Math.cos(yaw) * cp;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const dist = this.interior ? 3.1 : 3.7;
+    // Scale the shoulder offset with the screen aspect so portrait phones keep the hero on screen,
+    // slightly left of center, with the crosshair view clear.
+    const aspect = this.camera.aspect || 1;
+    const shoulder = 0.72 * Math.max(0.3, Math.min(1, aspect / 1.35));
+    const pivotY = p.y + (p.sneaking ? 1.2 : kneel ? 1.05 : 1.52);
+    // Shoulder anchor, then back along the view direction.
+    const ax = p.x + rx * shoulder, az = p.z + rz * shoulder;
+    const camBlocked = (x, y, z) => {
+      if (y < 0.25) return true;
+      const s = this._solidsNear(x, z, 1.6);
+      const r = 0.22;
+      for (const bx of s.boxes) {
+        const top = bx.top ?? Infinity;
+        const cx = Math.max(bx.x0, Math.min(x, bx.x1)), cz = Math.max(bx.z0, Math.min(z, bx.z1));
+        if ((x - cx) ** 2 + (z - cz) ** 2 < r * r && y < (top === Infinity ? 3.4 : top) + 0.1) return true;
       }
-      this.camera.position.set(cx, eyeY + 1.45 * (this.interior ? Math.max(0.55, dist / 4.2) : 1), cz);
-      this.camera.lookAt(this.player.x, this.player.y + 1.1, this.player.z);
+      for (const c of s.circles) {
+        const top = typeof c.h === "number" ? c.h : 3.0;
+        const rr = r + c.r;
+        if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr && y < top + 0.1) return true;
+      }
+      if (s.bounds && (x < s.bounds.x0 + 0.1 || z < s.bounds.z0 + 0.1 || x > s.bounds.x1 - 0.1 || z > s.bounds.z1 - 0.1)) return true;
+      if (this.interior) {
+        const it = this.interior;
+        if (x < 1 || z < 1 || x > it.W - 1 || z > it.D - 1) return true;
+      }
+      return false;
+    };
+    let use = dist;
+    const steps = Math.ceil(dist / 0.1);
+    for (let i = 1; i <= steps; i++) {
+      const d = Math.min(dist, i * 0.1);
+      const x = ax - fx * d, y = pivotY - fy * d + 0.22, z = az - fz * d;
+      if (camBlocked(x, y, z)) { use = Math.max(0.35, d - 0.18); break; }
+    }
+    // Ease back out smoothly after a wall, snap in quickly.
+    const prev = this._camDist ?? use;
+    use = use < prev ? use : prev + (use - prev) * 0.12;
+    this._camDist = use;
+    const cx = ax - fx * use, cy = Math.max(0.3, pivotY - fy * use + 0.22), cz = az - fz * use;
+    this.camera.position.set(cx, cy, cz);
+    this.camera.rotation.order = "YXZ";
+    this.camera.rotation.y = yaw;
+    // Slight downward bias so the level crosshair rests on enemy bodies (short foes like slimes)
+    // instead of floating above them; the aim ray follows the camera, so shots match the crosshair.
+    this.camera.rotation.x = pitch - 0.10;
+    this.camera.rotation.z = 0;
+    // When a wall or doorway squeezes the camera up against the hero, fade the hero sprite
+    // so it does not fill the screen; it fades back in as the camera pulls out.
+    if (this.heroSprite) {
+      const cd = Math.hypot(cx - p.x, cz - p.z);
+      const op = cd >= 1.9 ? 1 : Math.max(0.18, (cd - 0.35) / 1.55);
+      this.heroSprite.material.opacity = op;
+      // Very close: hide the hero entirely so the room stays readable.
+      if (cd < 1.15) this.heroSprite.visible = false;
     }
     this._selectHeroView();
   }
@@ -1257,7 +1362,7 @@ export class CasaEngine {
       stamina: safeInt(this.player.stamina),
       maxStamina: this.player.maxStamina,
       stance: this.player.stance,
-      cameraMode: this.player.cameraMode,
+      cameraMode: "third",
       coins: pState.coins,
       xp: pState.xp,
       level: pState.level,
@@ -1272,4 +1377,4 @@ export class CasaEngine {
   }
 }
 
-Object.assign(CasaEngine.prototype, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods, realmEngineMethods);
+Object.assign(CasaEngine.prototype, aimMethods, combatMethods, adventureMethods, formationMethods, collisionMethods, ronanMethods, realmEngineMethods);
