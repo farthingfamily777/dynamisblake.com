@@ -1,3 +1,5 @@
+import { paintSideCharacter } from "./sidePaint.js";
+import { paintArmorBody, paintArmorArms } from "./armorPaint.js";
 // A World of Ronan — hand-painted 90s comic-book character painter.
 // Draws smooth, ink-outlined, matte cel-shaded characters (no pixel blocks) with
 // animation poses: idle, walk, run, sneak, jump, land, melee, ranged, cast.
@@ -275,6 +277,10 @@ export function paintFace(ctx, cfg, { headTop, chin, hw, headH, mood = 0 }) {
 export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
   WC = colors || null;
   const P = poseParams(pose, time);
+  if (view === "side" || view === "left" || view === "right") {
+    paintSideCharacter(ctx, cfg, L, O, { ...P, left: view === "left" }, weapon, drawWeapon);
+    return;
+  }
   const back = view === "back";
   const fem = L.fem;
   const skin = cfg.skin;
@@ -400,6 +406,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   // ---------- arms
   const armLen = (L.crotch - L.shoulderY) * 0.92;
   const hands = {};
+  const G_arms = [];
   for (const side of [-1, 1]) {
     const sw = (side < 0 ? P.arm : -P.arm);
     const sx = CX + side * (L.sh - 1);
@@ -455,6 +462,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
       }
     }
     hands[side] = { x: hx, y: hy };
+    G_arms.push({ sx, sy, ex, ey, hx, hy });
     const sleeveEnd = 0.55;
     const mx = sx + (ex - sx) * 0.9, my = sy + (ey - sy) * 0.9;
     // upper arm (sleeve)
@@ -559,7 +567,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   ctx.fillStyle = dk(O.jacket, 0.3);
   ctx.fillRect(CX - L.hp + 1, torsoBot - 2.5, L.hp * 2 - 2, 2);
 
-  if (back && !O.helmet && cfg.outfit !== "shadow") {
+  if (back && !O.helmet && cfg.outfit !== "shadow" && !O.armor) {
     // satchel
     ctx.strokeStyle = "#8a5c32"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(CX - L.sh + 4, shoulderY + 2); ctx.lineTo(CX + L.sh - 6, beltY); ctx.stroke();
@@ -568,6 +576,9 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     ctx.fillStyle = "#a8743e"; ctx.fillRect(CX - sw / 2 + 1, shoulderY + 13, sw - 2, 7);
     ctx.fillStyle = O.trim; ctx.fillRect(CX - 1.5, shoulderY + 18, 3, 4);
   }
+
+  paintArmorBody(ctx, cfg, L, O, { CX, back, shoulderY, torsoBot, waistY, beltY, hipY, belly, torsoPath, groundY });
+  paintArmorArms(ctx, O, G_arms, armR);
 
   // ---------- head
   // ears
@@ -598,6 +609,108 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   outlined(ctx, headPath, skin, 2.2);
   celShadow(ctx, headPath, skin, CX + hw * 0.45);
   ctx.beginPath(); headPath(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
+
+  // ---------- back of the head: hair covers the skull, ears stay at the sides, nape meets the neck
+  if (back && !O.hood) {
+    const hh = L.headH;
+    if (style === 7) {
+      // Bald: bare scalp from behind, with a soft occipital shade and the nape line. No face features.
+      ctx.save();
+      ctx.beginPath(); headPath(ctx); ctx.closePath(); ctx.clip();
+      ctx.fillStyle = dk(skin, 0.10);
+      ctx.beginPath(); ctx.ellipse(CX + hw * 0.42, headTop + hh * 0.55, hw * 0.42, hh * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = dk(skin, 0.32); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(CX - hw * 0.45, chin - hh * 0.16); ctx.quadraticCurveTo(CX, chin - hh * 0.05, CX + hw * 0.45, chin - hh * 0.16); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(CX, chin - hh * 0.12); ctx.lineTo(CX, chin + 1); ctx.stroke();
+    } else {
+      const longBack2 = style === 2 || style === 9;
+      const napeY = style === 3 ? chin + hh * 0.22 : longBack2 ? chin + (style === 9 ? hh * 1.35 : hh * 1.1) : chin - hh * 0.02;
+      const ext = style === 9 ? 4.5 : longBack2 ? 3.5 : style === 4 ? 4 : 1.6;
+      const topLift = style === 1 ? 5 : style === 4 ? 4 : 2.5;
+      const cap = (c) => {
+        c.moveTo(CX - hw - ext, headTop + hh * 0.62);
+        c.bezierCurveTo(CX - hw - ext - 1, headTop - topLift, CX + hw + ext + 1, headTop - topLift, CX + hw + ext, headTop + hh * 0.62);
+        if (longBack2 || style === 3) {
+          c.quadraticCurveTo(CX + hw + ext + 1 + hairSway, (headTop + napeY) / 2 + 4, CX + hw * 0.75 + ext + hairSway, napeY);
+          c.quadraticCurveTo(CX + hairSway, napeY + 5, CX - hw * 0.75 - ext + hairSway, napeY);
+          c.quadraticCurveTo(CX - hw - ext - 1 + hairSway, (headTop + napeY) / 2 + 4, CX - hw - ext, headTop + hh * 0.62);
+        } else if (style === 5) {
+          // Ponytail: hair gathered at the nape, tail hangs down the back.
+          c.quadraticCurveTo(CX + hw * 0.7, chin + 2, CX + 4, chin - 1);
+          c.quadraticCurveTo(CX - hw * 0.7, chin + 2, CX - hw - ext, headTop + hh * 0.62);
+        } else {
+          // Short, spiky, curly, bun: hair ends at the nape, leaving the neck visible.
+          c.quadraticCurveTo(CX + hw * 0.9, napeY + 2, CX + hw * 0.42, napeY - hh * 0.04);
+          c.quadraticCurveTo(CX, napeY + hh * 0.06, CX - hw * 0.42, napeY - hh * 0.04);
+          c.quadraticCurveTo(CX - hw * 0.9, napeY + 2, CX - hw - ext, headTop + hh * 0.62);
+        }
+      };
+      outlined(ctx, cap, hair, 2.2);
+      celShadow(ctx, cap, hair, CX + hw * 0.3);
+      ctx.beginPath(); cap(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
+      // Matte strand lines running down the back of the head toward the crown.
+      ctx.save();
+      ctx.beginPath(); cap(ctx); ctx.closePath(); ctx.clip();
+      ctx.strokeStyle = dk(hair, 0.32); ctx.lineWidth = 1.3;
+      for (const dx of [-0.55, -0.2, 0.18, 0.52]) {
+        ctx.beginPath();
+        ctx.moveTo(CX + dx * hw * 0.5, headTop + hh * 0.12);
+        ctx.quadraticCurveTo(CX + dx * hw * 1.25, headTop + hh * 0.55, CX + dx * hw * 1.35 + hairSway * 0.5, Math.min(napeY, chin + hh * 0.6));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = lt(hair, 0.26); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(CX - hw * 0.62, headTop + hh * 0.2); ctx.quadraticCurveTo(CX - hw * 0.35, headTop + hh * 0.02, CX - hw * 0.05, headTop + hh * 0.0 + 1); ctx.stroke();
+      if (style === 9) {
+        ctx.fillStyle = "#f1eee6";
+        ctx.beginPath();
+        ctx.moveTo(CX - hw * 0.62, headTop + 1);
+        ctx.quadraticCurveTo(CX - hw * 0.95, headTop + hh * 0.6, CX - hw * 0.78 + hairSway, napeY - 2);
+        ctx.lineTo(CX - hw * 0.58 + hairSway, napeY - 1);
+        ctx.quadraticCurveTo(CX - hw * 0.72, headTop + hh * 0.6, CX - hw * 0.40, headTop + 1);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      if (style === 1) {
+        for (const [dx, dy] of [[-9, -5], [-3, -8], [4, -8], [9, -4]]) {
+          ctx.beginPath(); ctx.moveTo(CX + dx - 3, headTop + 1); ctx.lineTo(CX + dx, headTop + dy); ctx.lineTo(CX + dx + 3, headTop + 1);
+          ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
+        }
+      }
+      if (style === 4) {
+        for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+          ctx.beginPath(); ctx.arc(CX + side * (hw + 3), headTop + 6 + i * 6, 4, 0, Math.PI * 2);
+          ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+        for (const dx of [-6, 0, 6]) {
+          ctx.beginPath(); ctx.arc(CX + dx, headTop - 2, 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+      }
+      if (style === 5) {
+        // Tie and ponytail seen from behind.
+        capsule(ctx, CX, chin - 2, CX + hairSway, chin + hh * 0.75, 4.2, 2.8, hair);
+        ctx.beginPath(); ctx.ellipse(CX, chin - 2, 4.5, 3, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "#8e1b2c"; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      if (style === 6) {
+        ctx.beginPath(); ctx.ellipse(CX, headTop - 4, 6.5, 5.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.strokeStyle = dk(hair, 0.3); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(CX, headTop - 4, 3.2, 0.4, 2.6); ctx.stroke();
+      }
+    }
+    // Ears sit at the sides of the back of the head, partly tucked behind the hair.
+    for (const side of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(CX + side * (hw + 1.2), headTop + hh * 0.58, 2.6, 4.2, 0, 0, Math.PI * 2);
+      ctx.fillStyle = dk(skin, 0.06); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.strokeStyle = dk(skin, 0.3); ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(CX + side * (hw + 1.2), headTop + hh * 0.58, 1.1, 2.2, 0, 0, Math.PI * 2); ctx.stroke();
+      if (cfg.race === "orc") {
+        outlined(ctx, (c) => { c.moveTo(CX + side * hw, headTop + hh * 0.5); c.lineTo(CX + side * (hw + 7.5), headTop + hh * 0.34); c.lineTo(CX + side * (hw + 1), headTop + hh * 0.64); }, skin, 1.6);
+      }
+    }
+  }
 
   // ---------- hair front / top
   if (O.hood) {

@@ -490,7 +490,7 @@ export class OpenWorld {
       chunk.props.push(obj);
       e.props.push(obj);
       if (def.solid) {
-        const c = { x: p.x, z: p.z, r: 0.42, chunk: key };
+        const c = { x: p.x, z: p.z, r: 0.42, chunk: key, h: (def.id === "crate" || def.id === "barrel") ? 0.95 : Infinity };
         chunk.solids.push(c);
         e.solidCircles.push(c);
       }

@@ -1,7 +1,7 @@
 // A World of Ronan — Hero Customizer (race, style, body build, height scale, face, colors)
 import { audio } from "./audio.js";
 import {
-  HAIR_STYLES, HAIR_STYLE_IDS, HAIRS, SKINS, TUNICS, CHAR_W, CHAR_H, headCrop,
+  HAIR_STYLES, HAIR_STYLE_IDS, HAIRS, SKINS, TUNICS, CHAR_W, CHAR_H, headCrop, ARMORS,
   getHero, saveHero, randomHero, renderCharacter,
 } from "./hero.js";
 import { RACES, STYLES, BUILDS, RACE_SKINS, heightLabel } from "./looks.js";
@@ -63,6 +63,7 @@ export class HeroCustomizer {
       if (id === "feminine" && this.draft.hairStyle === 0) this.draft.hairStyle = 9;
     });
     this._choice("build", "Body Build", BUILDS, (id) => { this.draft.build = id; });
+    this._choice("armor", "Armor", ARMORS, (id) => { this.draft.armor = id; });
 
     const heightRow = el("div", "hero-height-row");
     heightRow.appendChild(el("div", "hero-label", "Height Scale"));

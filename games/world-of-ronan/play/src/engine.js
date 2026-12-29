@@ -373,7 +373,7 @@ export class CasaEngine {
       this.worldGroup.add(sprite);
       this.props.push({ ...p, def, sprite });
       if (def.solid) {
-        this.solidCircles.push({ x: p.x, z: p.z, r: 0.42 });
+        this.solidCircles.push({ x: p.x, z: p.z, r: 0.42, h: (def.id === "crate" || def.id === "barrel") ? 0.95 : Infinity });
       }
       if (def.light && lightCount < 8) {
         const pl = new THREE.PointLight(0xffcf70, 1.5, 8.5, 1.6);
@@ -511,8 +511,8 @@ export class CasaEngine {
     this.applyHeroSize();
     const config = getHero();
     this.heroConfig = config;
-    this.heroTextures = { front: [], back: [] };
-    for (const view of ["front", "back"]) {
+    this.heroTextures = { front: [], back: [], left: [], right: [] };
+    for (const view of ["front", "back", "left", "right"]) {
       for (let frame = 0; frame < 3; frame++) {
         const canvas = renderCharacter(config, { view, frame });
         const tex = new THREE.CanvasTexture(canvas);
@@ -537,10 +537,24 @@ export class CasaEngine {
     let pose = "idle";
     if (moved) pose = ["walk1", "walk2", "walk3", "walk4"][Math.floor(t * 7 + phase) % 4];
     const tq = pose === "idle" ? Math.round((t + phase) * 4) / 4 : 0;
-    const key = pose + "|" + tq;
+    // Show townsfolk and followers from the direction the camera sees them.
+    let view = "front";
+    if (this.camera && npc.facing !== undefined) {
+      const dx = npc.x - this.camera.position.x, dz = npc.z - this.camera.position.z;
+      const d = Math.hypot(dx, dz) || 1;
+      const fx = Math.sin(npc.facing), fz = Math.cos(npc.facing);
+      const away = (fx * dx + fz * dz) / d;
+      const lateral = (fx * -dz + fz * dx) / d;
+      if (away > 0.45) view = "back";
+      else if (away < -0.45) view = "front";
+      else view = lateral >= 0 ? "right" : "left";
+      // Nearby townspeople turn to greet a player who is not sneaking.
+      if (!npc.follow && !moved && Math.hypot(npc.x - this.player.x, npc.z - this.player.z) < 3.2 && !this.player.sneaking) view = "front";
+    }
+    const key = view + "|" + pose + "|" + tq;
     if (map.userData.poseKey === key) return;
     const mood = npc.moodIndex ?? 1;
-    renderCharacter(npc.look, { view: "front", mood, canvas: map.image, pose, time: tq });
+    renderCharacter(npc.look, { view, mood, canvas: map.image, pose, time: tq });
     map.userData.poseKey = key;
     map.magFilter = THREE.LinearFilter;
     map.minFilter = THREE.LinearFilter;
@@ -555,7 +569,11 @@ export class CasaEngine {
     const toCameraX = this.camera.position.x - this.player.x;
     const toCameraZ = this.camera.position.z - this.player.z;
     const facingCamera = forwardX * toCameraX + forwardZ * toCameraZ;
-    const view = this.player.cameraMode === "first" || facingCamera <= 0 ? "back" : "front";
+    let view = this.player.cameraMode === "first" || facingCamera <= 0 ? "back" : "front";
+    const acting = this.heroAction && performance.now() / 1000 - this.heroAction.start < this.heroAction.dur;
+    if (this.player.cameraMode === "third" && this.player.walking && this.player.sideStep && !acting) {
+      view = this.player.sideStep < 0 ? "left" : "right";
+    }
     let frame = 0;
     if (this.player.walking && this.player.grounded) {
       frame = [1, 0, 2, 0][Math.floor(this.player.walkTime * 9) % 4];
@@ -855,10 +873,11 @@ export class CasaEngine {
 
     const beforeX = this.player.x;
     const beforeZ = this.player.z;
-    const moved = this._slideMove(this.player.x, this.player.z, vx * dt, vz * dt, ACTOR_RADIUS);
+    const moved = this._slideMove(this.player.x, this.player.z, vx * dt, vz * dt, ACTOR_RADIUS, this.player.y || 0);
     this.player.x = moved.x;
     this.player.z = moved.z;
     this.player.walking = Math.hypot(this.player.x - beforeX, this.player.z - beforeZ) > 0.0001;
+    this.player.sideStep = this.player.walking && Math.abs(moveRight) > Math.abs(moveFwd) * 1.2 ? Math.sign(moveRight) : 0;
     this.player.walkTime = this.player.walking ? (this.player.walkTime || 0) + dt : 0;
 
     // Footsteps
@@ -872,11 +891,19 @@ export class CasaEngine {
     }
 
     // 2. Vertical Jump Physics
+    // Low fences, crates, and barrels can be stood on after a jump; walking off them drops down.
+    const support = this._supportHeight(this.player.x, this.player.z, ACTOR_RADIUS);
+    if (this.player.grounded && this.player.y > support + 0.02) {
+      this.player.grounded = false;
+      this.player.vy = Math.min(this.player.vy, 0);
+    }
     if (!this.player.grounded || this.player.vy !== 0) {
+      const prevY = this.player.y;
       this.player.vy -= 18.5 * dt;
       this.player.y += this.player.vy * dt;
-      if (this.player.y <= 0) {
-        this.player.y = 0;
+      const floor = this.player.vy <= 0 && prevY >= support - 0.04 ? support : 0;
+      if (this.player.y <= floor) {
+        this.player.y = floor;
         this.player.vy = 0;
         this.player.grounded = true;
         this.landTimer = 0.22;

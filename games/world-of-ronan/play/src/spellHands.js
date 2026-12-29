@@ -1,3 +1,4 @@
+import { drawFpForearm, drawFpWristCuff } from "./fpHands.js";
 // First-person spell hands seen from behind: dorsal knuckles, nails, and gauntlet cuffs.
 // Local coordinates describe the right hand; the left hand is its mirror image.
 const INK = "#16110d";
@@ -133,49 +134,18 @@ function folded(ctx, base, xOff, len, w, skin, dk) {
   return top;
 }
 
-function arm(ctx, skin, sleeve, length) {
-  const sd = tone(sleeve, -0.25);
-  const L = Math.max(300, length);
-  // Sleeve widens toward the viewer and exits through the bottom edge.
-  shape(ctx, "M -52 112 L 52 112 L 104 " + L + " L -104 " + L + " Z", sleeve, sd,
-    "M 16 112 L 120 112 L 120 " + L + " L 32 " + L + " Z", 5);
-  line(ctx, "M -22 142 Q -30 190 -40 " + Math.min(L, 310) + " M 20 145 Q 30 200 36 " + Math.min(L, 330), INK, 3);
-  // Leather bracer.
-  shape(ctx, "M -35 4 L 35 4 L 57 120 Q 0 134 -57 120 Z", "#6b4529", "#432a19",
-    "M 13 4 L 70 4 L 70 140 L 23 140 Z", 5);
-  line(ctx, "M -27 18 L -43 112", "#8a5d39", 3);
-  // Flared cuff at the elbow end.
-  shape(ctx, "M -55 99 Q 0 111 55 99 L 64 126 Q 0 141 -64 126 Z", "#4d301d", "#382316",
-    "M 18 100 L 70 100 L 70 145 L 24 145 Z", 4.5);
-  for (const [y, w] of [[57, 47], [84, 52]]) {
-    shape(ctx, "M " + (-w) + " " + y + " Q 0 " + (y + 7) + " " + w + " " + y + " L " + (w + 2) + " " + (y + 13) +
-      " Q 0 " + (y + 20) + " " + (-w - 2) + " " + (y + 13) + " Z", "#805536", null, null, 3.5);
-    shape(ctx, "M 17 " + (y - 1) + " L 36 " + (y - 2) + " L 37 " + (y + 17) + " L 17 " + (y + 18) + " Z",
-      "#b89548", null, null, 3);
-    line(ctx, "M 22 " + (y + 4) + " L 31 " + (y + 4) + " L 31 " + (y + 12) + " L 22 " + (y + 12) + " Z", INK, 2);
-  }
+function arm(ctx, skin, sleeve, length, armor = "leather") {
+  drawFpForearm(ctx, skin, sleeve, armor, length);
 }
 
-function wristCuff(ctx) {
-  // The near cuff overlaps the wrist, placing the hand beyond the forearm.
-  shape(ctx, "M -39 -5 Q -18 1 0 -7 Q 18 1 39 -5 L 42 25 Q 0 36 -42 25 Z", "#5c3921", "#3e2717",
-    "M 14 -8 L 45 -8 L 45 38 L 17 38 Z", 4.5);
-  line(ctx, "M -34 2 Q -17 8 0 0 Q 17 8 34 2", "#8b603d", 2.5);
-  for (const x of [-25, 25]) {
-    ctx.beginPath(); ctx.arc(x, 15, 3.2, 0, Math.PI * 2);
-    ctx.fillStyle = "#b89548"; ctx.fill();
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
-  }
-}
-
-export function drawDorsalHand(ctx, sign, skin, sleeve, armLength = 320) {
+export function drawDorsalHand(ctx, sign, skin, sleeve, armLength = 320, armor = "leather") {
   const dk = tone(skin, -0.22);
   // Forearm bends farther outward toward the lower edge of the screen.
   ctx.save();
   ctx.translate(0, 8);
   ctx.transform(1, 0, 0.24, 1, 0, 0);
   ctx.translate(0, -8);
-  arm(ctx, skin, sleeve, armLength);
+  arm(ctx, skin, sleeve, armLength, armor);
   ctx.restore();
 
   const bases = [[-31, -79], [-10, -87], [12, -85], [32, -73]];
@@ -261,7 +231,7 @@ export function drawDorsalHand(ctx, sign, skin, sleeve, armLength = 320) {
   if (["horns", "blessing", "bard"].includes(sign)) {
     thumb = digit(ctx, [[-32, -22], [-49, -39], [-53, -59]], [27, 23, 18], skin, dk);
   }
-  wristCuff(ctx);
+  drawFpWristCuff(ctx, armor, sleeve);
 
   const valid = tips.filter(Boolean);
   return {

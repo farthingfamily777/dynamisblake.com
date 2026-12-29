@@ -1,3 +1,4 @@
+import { drawFpForearm, drawDorsalGrip, drawDorsalOpen, drawDorsalDrawHand } from "./fpHands.js";
 import { drawDorsalHand } from "./spellHands.js";
 // A World of Ronan — Illustrated 90s cel-shaded first-person arms, hand signs, and weapons.
 // Matte Daggerfall Unity + 90s comic ink style: crisp dark outlines, flat two-tone cel shading,
@@ -683,6 +684,16 @@ function drawWeaponGripHand(ctx, skin) {
 // ---- WEAPONS (live-tinted with primary & trim from Weapon Color Customizer) ----
 
 function drawBladeWeapon(ctx, id) {
+  const lift = { sword: -78, spellsword: -78, dagger: -76 }[id] || 0;
+  if (lift) {
+    ctx.save(); ctx.translate(0, lift);
+    drawBladeWeaponArt(ctx, id);
+    ctx.restore();
+    return;
+  }
+  drawBladeWeaponArt(ctx, id);
+}
+function drawBladeWeaponArt(ctx, id) {
   const cc = WC && WC[id];
   const P1 = (d) => (cc && cc.primary) || d;
   const T1 = (d) => (cc && cc.trim) || d;
@@ -768,16 +779,15 @@ function drawBladeWeapon(ctx, id) {
   } else if (id === "knives") {
     const steel = P1("#d5dbe0");
     const wrap = T1("#6b4526");
+    ctx.beginPath(); ctx.rect(-12, -86, 24, 112); inkFill(ctx, wrap, 4.5);
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
+    for (let y = 8; y <= 20; y += 10) { ctx.beginPath(); ctx.moveTo(-12, y); ctx.lineTo(12, y); ctx.stroke(); }
     ctx.beginPath();
-    ctx.moveTo(-12, 8); ctx.lineTo(12, 8); ctx.lineTo(10, -118); ctx.lineTo(0, -166); ctx.lineTo(-10, -118);
+    ctx.moveTo(-12, -82); ctx.lineTo(12, -82); ctx.lineTo(10, -166); ctx.lineTo(0, -207); ctx.lineTo(-10, -166);
     ctx.closePath();
     inkFill(ctx, steel, 5);
     ctx.fillStyle = shadeHex(steel, -0.22);
-    ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(10, 6); ctx.lineTo(8, -116); ctx.lineTo(0, -158); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.rect(-13, 6, 26, 52); inkFill(ctx, wrap, 4.5);
-    // Cord wrap grooves
-    ctx.strokeStyle = INK; ctx.lineWidth = 2.5;
-    for (let y = 16; y <= 48; y += 10) { ctx.beginPath(); ctx.moveTo(-13, y); ctx.lineTo(13, y); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0, -82); ctx.lineTo(10, -82); ctx.lineTo(8, -164); ctx.lineTo(0, -199); ctx.closePath(); ctx.fill();
   } else if (id === "throwaxe") {
     const haft = P1("#7a5230");
     const head = T1("#c5ccd2");
@@ -841,7 +851,7 @@ function drawBladeWeapon(ctx, id) {
   }
 }
 
-function drawBowWeapon(ctx, pull) {
+function drawBowWeapon(ctx, pull, parts = {}) {
   const cc = WC && WC.bow;
   const P1 = (d) => (cc && cc.primary) || d;
   const T1 = (d) => (cc && cc.trim) || d;
@@ -862,6 +872,7 @@ function drawBowWeapon(ctx, pull) {
   }
 
   // Bowstring
+  if (parts.string === false) return;
   const tipX = -14 + Math.cos(1.16) * 156;
   const topY = -Math.sin(1.16) * 156;
   ctx.strokeStyle = INK; ctx.lineWidth = 6;
@@ -898,8 +909,8 @@ function drawCrossbowWeapon(ctx, recoil, loaded) {
   ctx.save();
   ctx.translate(0, recoil);
   // Tiller stock
-  ctx.beginPath(); ctx.rect(-18, -36, 36, 200); inkFill(ctx, stock, 5);
-  ctx.fillStyle = shadeHex(stock, -0.24); ctx.fillRect(4, -32, 10, 192);
+  ctx.beginPath(); ctx.rect(-18, -57, 36, 221); inkFill(ctx, stock, 5);
+  ctx.fillStyle = shadeHex(stock, -0.24); ctx.fillRect(4, -53, 10, 213);
   // Trim bands
   ctx.fillStyle = trimCol;
   ctx.fillRect(-18, 16, 36, 12);
@@ -1176,7 +1187,7 @@ function drawStaticSpellHand(ctx, id, skin, sleeve, stage, t, x, y, scale = 1, m
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale * mirror, scale);
-  drawGauntletForearm(ctx, skin, sleeve);
+  drawFpForearm(ctx, skin, sleeve, armor);
   let anchors;
   if (sign === "horns") anchors = drawHandHorns(ctx, skin);
   else if (sign === "l-sign") anchors = drawHandLSign(ctx, skin);
@@ -1359,7 +1370,7 @@ function drawForwardSpell(ctx, id, stage, t, hands, target) {
   ctx.restore();
 }
 
-function renderDorsalHand(ctx, id, skin, sleeve, x, y, scale, side, bottomY, push = 0) {
+function renderDorsalHand(ctx, id, skin, sleeve, x, y, scale, side, bottomY, push = 0, armor = "leather") {
   const angle = -side * 0.40;
   const px = x - side * push * 10;
   const py = y - push * 12;
@@ -1369,7 +1380,7 @@ function renderDorsalHand(ctx, id, skin, sleeve, x, y, scale, side, bottomY, pus
   ctx.rotate(angle);
   ctx.scale(s * side, s);
   const length = Math.max(320, (bottomY - py + 220) / (s * Math.cos(angle)));
-  const a = drawDorsalHand(ctx, getSpellSign(id), skin, sleeve, length);
+  const a = drawDorsalHand(ctx, getSpellSign(id), skin, sleeve, length, armor);
   ctx.restore();
   const tf = ([lx, ly]) => {
     const X = lx * s * side, Y = ly * s;
@@ -1381,10 +1392,10 @@ function renderDorsalHand(ctx, id, skin, sleeve, x, y, scale, side, bottomY, pus
   };
 }
 
-function prepareFirstPersonCanvas(ctx, stance) {
+function prepareFirstPersonCanvas(ctx, stance, id) {
   const c = ctx.canvas;
   if (c.id !== "fp-canvas") return false;
-  const full = stance === "magic" || stance === "support" || stance === "heal" || stance === "spellsword";
+  const full = stance === "magic" || stance === "support" || stance === "heal" || stance === "spellsword" || (stance === "ranged" && id === "bow");
   const layer = c.parentElement;
   if (layer) layer.classList.toggle("fp-full", full);
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -1394,7 +1405,7 @@ function prepareFirstPersonCanvas(ctx, stance) {
   return full;
 }
 
-function drawCastingHands(ctx, id, skin, sleeve, stage, t, full, leftOnly = false) {
+function drawCastingHands(ctx, id, skin, sleeve, stage, t, full, leftOnly = false, armor = "leather") {
   const c = ctx.canvas;
   const W = full ? window.innerWidth : c.width;
   const H = full ? window.innerHeight : c.height;
@@ -1415,8 +1426,8 @@ function drawCastingHands(ctx, id, skin, sleeve, stage, t, full, leftOnly = fals
     rx = 369;
   }
   const hands = [];
-  hands.push(renderDorsalHand(ctx, id, skin, sleeve, lx, y, scale, -1, H, push));
-  if (!leftOnly) hands.push(renderDorsalHand(ctx, id, skin, sleeve, rx, y, scale, 1, H, push));
+  hands.push(renderDorsalHand(ctx, id, skin, sleeve, lx, y, scale, -1, H, push, armor));
+  if (!leftOnly) hands.push(renderDorsalHand(ctx, id, skin, sleeve, rx, y, scale, 1, H, push, armor));
 
   // Draw the shared effect in a normalized coordinate system so its size follows the hands.
   const target = leftOnly
@@ -1437,7 +1448,7 @@ function drawCastingHands(ctx, id, skin, sleeve, stage, t, full, leftOnly = fals
 }
 
 export function drawFirstPerson(ctx, opts) {
-  const full = prepareFirstPersonCanvas(ctx, opts.stance || "sword");
+  const full = prepareFirstPersonCanvas(ctx, opts.stance || "sword", opts.id);
   const W = ctx.canvas.width, H = ctx.canvas.height;
   ctx.clearRect(0, 0, W, H);
   const t = opts.t || 0;
@@ -1446,6 +1457,7 @@ export function drawFirstPerson(ctx, opts) {
   const id = opts.id || "sword";
   const skin = opts.skin || "#e6b087";
   const sleeve = opts.sleeve || "#3e6b45";
+  const armor = opts.armor || "leather";
   const attack = opts.attack;
   const stage = attack == null ? -1 : attack < 0.34 ? 0 : attack < 0.68 ? 1 : 2;
   const dir = opts.dir || "overhead";
@@ -1464,38 +1476,107 @@ export function drawFirstPerson(ctx, opts) {
   // ---- STATIC SPELL HAND SIGNS ----
   if (isSpell) {
     ctx.restore();
-    drawCastingHands(ctx, id, skin, sleeve, stage, t, full, false);
+    drawCastingHands(ctx, id, skin, sleeve, stage, t, full, false, armor);
     return;
   }
 
   // ---- RANGED: BOW ----
+  // Left hand holds the riser; the bow bends forward toward the target.
+  // Right hand draws the string back toward the cheek. The arrow is nocked on the string.
   if (stance === "ranged" && id === "bow") {
-    const pull = stage === 0 ? 52 : stage === 1 ? 10 : stage === 2 ? 0 : 18;
-    // Left arm gripping the bow riser
+    if (full) {
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const mobile = vw <= 600;
+      const sc = mobile ? Math.min(vw / 512, 1) * 0.92 : Math.min(1.05, vh / 800 * 1.0);
+      ctx.scale(W / vw, H / vh);
+      const bottom = mobile ? 120 : 18;
+      ctx.translate((vw - 512 * sc) / 2 + (mobile ? 0 : vw * 0.06), vh - bottom - 512 * sc);
+      ctx.scale(sc, sc);
+    }
+    const drawn = stage < 0 ? 0.45 : stage === 0 ? 1 : 0;
+    const released = stage === 1 || stage === 2;
+    const gx = 190, gy = 278;
+    const top = [gx + 66, gy - 190];
+    const bot = [gx + 66, gy + 150];
+    const nockX = released ? (stage === 1 ? top[0] - 8 : top[0]) : top[0] + 30 + drawn * 112;
+    const nockY = released ? gy - 68 : gy - 68 + drawn * 26;
+
+    const cc = WC && WC.bow;
+    const wood = (cc && cc.primary) || "#8a5a30";
+    const trim = (cc && cc.trim) || "#4f301c";
+    const LX = gx + 23, LY = gy + 22;
+
+    // Left arm rises from the lower left; the hand closes directly beneath the arrow.
     ctx.save();
-    ctx.translate(194, 344);
-    ctx.rotate(-0.18);
-    drawGauntletForearm(ctx, skin, sleeve);
+    ctx.translate(LX, LY);
+    ctx.rotate(0.48);
+    drawFpForearm(ctx, skin, sleeve, armor, 900);
     ctx.restore();
-    // Bow
+    const limb = () => {
+      ctx.beginPath();
+      ctx.moveTo(top[0] + 6, top[1] - 3);
+      ctx.bezierCurveTo(top[0] - 4, top[1] + 24, gx + 35, gy - 122, gx + 8, gy - 65);
+      ctx.quadraticCurveTo(gx - 8, gy, gx + 1, gy + 40);
+      ctx.bezierCurveTo(gx + 17, gy + 92, bot[0] - 28, bot[1] - 34, bot[0] + 6, bot[1] + 3);
+    };
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    limb(); ctx.strokeStyle = INK; ctx.lineWidth = 21; ctx.stroke();
+    limb(); ctx.strokeStyle = wood; ctx.lineWidth = 13; ctx.stroke();
+    // Wrapped riser.
+    ctx.beginPath(); ctx.moveTo(gx + 1, gy - 55); ctx.quadraticCurveTo(gx - 6, gy, gx + 1, gy + 42);
+    ctx.strokeStyle = trim; ctx.lineWidth = 14; ctx.stroke();
+
     ctx.save();
-    ctx.translate(232, 246);
-    drawBowWeapon(ctx, pull);
+    ctx.translate(LX, LY);
+    ctx.scale(0.86, 0.86);
+    drawDorsalGrip(ctx, skin, armor, sleeve, { mirror: true });
     ctx.restore();
-    // Left gripping hand over bow riser
+
+    // String joined to both limb tips.
+    ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(nockX, nockY); ctx.lineTo(bot[0], bot[1]);
+    ctx.strokeStyle = INK; ctx.lineWidth = 5.5; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(nockX, nockY); ctx.lineTo(bot[0], bot[1]);
+    ctx.strokeStyle = "#efe6d2"; ctx.lineWidth = 2.8; ctx.stroke();
+
+    if (!released) {
+      // The arrow rests just above the left hand, beside the riser, and points forward.
+      const rest = [gx - 4, gy - 54];
+      const dx = rest[0] - nockX, dy = rest[1] - nockY;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len, uy = dy / len;
+      const end = [rest[0] + ux * 65, rest[1] + uy * 65];
+      const ang = Math.atan2(uy, ux);
+      ctx.beginPath(); ctx.moveTo(nockX, nockY); ctx.lineTo(end[0], end[1]);
+      ctx.strokeStyle = INK; ctx.lineWidth = 8; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(nockX, nockY); ctx.lineTo(end[0], end[1]);
+      ctx.strokeStyle = "#c09b60"; ctx.lineWidth = 4; ctx.stroke();
+      ctx.save(); ctx.translate(nockX, nockY); ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(3, 0); ctx.lineTo(-5, -11); ctx.lineTo(19, -8); ctx.lineTo(34, 0);
+      ctx.lineTo(19, 8); ctx.lineTo(-5, 11); ctx.closePath();
+      inkFill(ctx, "#a94436", 2.8);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(35, 0); ctx.strokeStyle = "#c09b60"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.restore();
+      ctx.save(); ctx.translate(end[0], end[1]); ctx.rotate(ang);
+      ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-7, -8); ctx.lineTo(-2, 0); ctx.lineTo(-7, 8); ctx.closePath();
+      inkFill(ctx, "#c5ccd1", 3);
+      ctx.restore();
+    }
+
+    // Right hand: anchor at the nock while drawing, then relax back and open after release.
+    const hx = released ? top[0] + 150 : nockX;
+    const hy = released ? gy - 25 : nockY;
+    const rx = hx + 34, ry = hy + 43;
     ctx.save();
-    ctx.translate(194, 344);
-    ctx.rotate(-0.18);
-    drawWeaponGripHand(ctx, skin);
+    ctx.translate(rx, ry);
+    ctx.rotate(-0.48);
+    drawFpForearm(ctx, skin, sleeve, armor, 900);
     ctx.restore();
-    // Right drawing arm + hand pulling bowstring
-    const drawX = 356 - pull * 0.6;
-    const drawY = 304 + (stage === 1 ? 16 : 0);
     ctx.save();
-    ctx.translate(drawX, drawY);
-    ctx.rotate(0.46);
-    drawGauntletForearm(ctx, skin, sleeve);
-    drawWeaponGripHand(ctx, skin);
+    ctx.translate(rx, ry);
+    ctx.scale(0.86, 0.86);
+    if (released) drawDorsalOpen(ctx, skin, armor, sleeve);
+    else drawDorsalDrawHand(ctx, skin, armor, sleeve);
     ctx.restore();
     ctx.restore();
     return;
@@ -1506,22 +1587,32 @@ export function drawFirstPerson(ctx, opts) {
     const recoil = stage === 1 ? 22 : stage === 2 ? 8 : 0;
     const loaded = stage !== 1 && stage !== 2;
     ctx.save();
-    ctx.translate(264, 244);
+    ctx.translate(264, 205);
     drawCrossbowWeapon(ctx, recoil, loaded);
     ctx.restore();
-    // Left support hand cradling fore-stock
+    // Left hand supports the fore-stock; right hand holds the rear grip.
     ctx.save();
-    ctx.translate(200, 418 + recoil * 0.5);
-    ctx.rotate(-0.34);
-    drawGauntletForearm(ctx, skin, sleeve);
-    drawWeaponGripHand(ctx, skin);
+    ctx.translate(264, 320 + recoil);
+    ctx.rotate(0.62);
+    drawFpForearm(ctx, skin, sleeve, armor);
     ctx.restore();
-    // Right trigger hand
     ctx.save();
-    ctx.translate(332, 434 + recoil * 0.6);
-    ctx.rotate(0.28);
-    drawGauntletForearm(ctx, skin, sleeve);
-    drawWeaponGripHand(ctx, skin);
+    ctx.translate(264, 410 + recoil);
+    ctx.rotate(-0.48);
+    drawFpForearm(ctx, skin, sleeve, armor);
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(264, 320 + recoil);
+    ctx.scale(0.78, 0.78);
+    drawDorsalGrip(ctx, skin, armor, sleeve, { mirror: true });
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(264, 410 + recoil);
+    ctx.rotate(0.08);
+    ctx.scale(0.78, 0.78);
+    drawDorsalGrip(ctx, skin, armor, sleeve);
     ctx.restore();
     ctx.restore();
     return;
@@ -1533,28 +1624,29 @@ export function drawFirstPerson(ctx, opts) {
     const pose = stage < 0
       ? { x: 356, y: 396, ang: -0.22, armAng: 0.16, flyY: 0 }
       : stage === 0
-      ? { x: 404, y: 332, ang: 0.68, armAng: 0.42, flyY: 0 }
+      ? { x: 350, y: 350, ang: 0.48, armAng: 0.38, flyY: 0 }
       : stage === 1
       ? { x: 294, y: 306, ang: -0.82, armAng: -0.24, flyY: -72 }
       : { x: 266, y: 382, ang: -1.1, armAng: -0.36, flyY: -190 };
 
     if (stage < 2) {
       ctx.save();
-      ctx.translate(pose.x, pose.y + pose.flyY);
+      ctx.translate(pose.x - (stage === 1 ? 135 : 0), pose.y + pose.flyY - (stage === 1 ? 5 : 0));
       ctx.rotate(pose.ang);
       drawBladeWeapon(ctx, weaponId);
       ctx.restore();
     }
     ctx.save();
-    ctx.translate(pose.x + 6, pose.y + 8);
+    ctx.translate(pose.x, pose.y);
     ctx.rotate(pose.armAng);
-    drawGauntletForearm(ctx, skin, sleeve);
-    if (stage <= 0) drawWeaponGripHand(ctx, skin);
-    else drawHandOpenPalm(ctx, skin); // open release hand on throw!
+    drawFpForearm(ctx, skin, sleeve, armor);
+    ctx.rotate(stage <= 0 ? pose.ang - pose.armAng : 0);
+    if (stage <= 0) drawDorsalGrip(ctx, skin, armor, sleeve);
+    else drawDorsalOpen(ctx, skin, armor, sleeve); // open release hand, seen from behind
     ctx.restore();
     if (stage === 1) {
-      boltLine(ctx, [[320, 270], [276, 178]], "#f4ecd8", 6);
-      boltLine(ctx, [[294, 286], [250, 194]], "#f4ecd8", 5);
+      boltLine(ctx, [[255, 240], [285, 310]], "#f4ecd8", 5);
+      boltLine(ctx, [[282, 222], [308, 280]], "#f4ecd8", 4);
     }
     ctx.restore();
     return;
@@ -1563,7 +1655,7 @@ export function drawFirstPerson(ctx, opts) {
   // ---- SPELLSWORD: Left hand flashes elemental spell sign + Right hand swings sword ----
   if (stance === "spellsword") {
     const magicId = opts.magicId || "fire";
-    drawCastingHands(ctx, magicId, skin, sleeve, stage, t, full, true);
+    drawCastingHands(ctx, magicId, skin, sleeve, stage, t, full, true, armor);
     if (full) {
       const vw = window.innerWidth, vh = window.innerHeight;
       const mobile = vw <= 600;
@@ -1578,15 +1670,38 @@ export function drawFirstPerson(ctx, opts) {
 
   // ---- MELEE (Sword, Axe, Mace, Halberd, Dagger, Spellsword, Staff preview) ----
   const meleeId = stance === "spellsword" ? (opts.meleeId || "sword") : id;
-  const pose = getMeleePose(dir, stage, dirSign);
+  const basePose = getMeleePose(dir, stage, dirSign);
+  // Keep long weapon heads inside the frame during the wind-up and strike.
+  const reach = { halberd: 408, sword: 382, axe: 304, mace: 306, dagger: 286 }[meleeId] || 320;
+  const pose = { ...basePose };
+  if (meleeId === "halberd") pose.scale *= 0.82;
+  if (stage >= 0 && Math.cos(pose.ang) > 0) {
+    const tipY = pose.y - Math.cos(pose.ang) * reach * pose.scale;
+    if (tipY < 14) pose.y += 14 - tipY;
+  }
 
   // Forearm behind weapon
   ctx.save();
   ctx.translate(pose.x, pose.y);
   ctx.scale(pose.scale, pose.scale);
+
+  // The halberd's left hand comes from the lower left and stays behind the right arm.
+  if (meleeId === "halberd") {
+    ctx.save();
+    ctx.rotate(pose.ang);
+    ctx.translate(0, -120);
+    ctx.save();
+    ctx.rotate(0.65 - pose.ang);
+    drawFpForearm(ctx, skin, sleeve, armor, 900);
+    ctx.restore();
+    ctx.scale(0.78, 0.78);
+    drawDorsalGrip(ctx, skin, armor, sleeve, { mirror: true });
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.rotate(pose.armAng);
-  drawGauntletForearm(ctx, skin, sleeve);
+  drawFpForearm(ctx, skin, sleeve, armor);
   ctx.restore();
 
   // Weapon held in fist
@@ -1595,10 +1710,19 @@ export function drawFirstPerson(ctx, opts) {
   drawBladeWeapon(ctx, meleeId);
   ctx.restore();
 
+  if (meleeId === "halberd") {
+    ctx.save();
+    ctx.rotate(pose.ang);
+    ctx.translate(0, -120);
+    ctx.scale(0.78, 0.78);
+    drawDorsalGrip(ctx, skin, armor, sleeve, { mirror: true });
+    ctx.restore();
+  }
+
   // Wrapped fingers gripping the weapon handle
   ctx.save();
-  ctx.rotate(pose.armAng);
-  drawWeaponGripHand(ctx, skin);
+  ctx.rotate(pose.ang);
+  drawDorsalGrip(ctx, skin, armor, sleeve);
   ctx.restore();
   ctx.restore();
 

@@ -486,6 +486,25 @@ export class AdventureUI {
     this.ctx.toast("Welcome back! World Seed: "+e.openWorld.seed);
   }
 
+  // Persist customization into the selected character, including edits made on the title screen.
+  saveHeroAppearance() {
+    if (this.save()) return true;
+    if (this.activeMain || this.ctx.isKit() || this.e.isKitPlay) return false;
+    const s = this.getSave();
+    if (!s) return false;
+    const updated = { ...s, hero: getHero() };
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(updated));
+      if (this.readSlots && this.writeSlots) {
+        const slots = this.readSlots();
+        slots[this.activeSlot()] = updated;
+        this.writeSlots(slots);
+      }
+      this.refreshTitle();
+      return true;
+    } catch { return false; }
+  }
+
   save(manual=false) {
     const e=this.e;
     if(!this.activeMain || !e.openWorld || e.isKitPlay || this.ctx.isKit())return false;

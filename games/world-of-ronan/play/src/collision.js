@@ -5,6 +5,27 @@
 
 export const ACTOR_RADIUS = 0.3;
 
+// Low obstacles a jump can clear. Anything at or below JUMP_CLEAR_HEIGHT is passable
+// while the jumper's feet are above its top. Tall walls, buildings, trees, and wells stay solid.
+export const JUMP_CLEAR_HEIGHT = 1.05;
+const LOW_BOX_KINDS = new Set(["crate", "barrel", "chest"]);
+
+function tileTop(w) {
+  return w === "timber" ? 1.0 : Infinity;
+}
+function circleTop(c) {
+  return typeof c.h === "number" ? c.h : Infinity;
+}
+function boxTop(b) {
+  if (typeof b.h === "number") return b.h;
+  if (b.kind && LOW_BOX_KINDS.has(b.kind)) return 0.9;
+  return Infinity;
+}
+// A solid blocks when its top is above the feet (with a small tolerance).
+function blocks(top, feet) {
+  return !(feet > 0.02 && top <= JUMP_CLEAR_HEIGHT && feet >= top - 0.04);
+}
+
 export function circleHitsBox(x, z, r, b) {
   const cx = x < b.x0 ? b.x0 : x > b.x1 ? b.x1 : x;
   const cz = z < b.z0 ? b.z0 : z > b.z1 ? b.z1 : z;
@@ -51,12 +72,12 @@ function pushOutOfCircle(p, r, c) {
 
 export const collisionMethods = {
   // Solid test for a circle centered at (x, z).
-  _circleBlocked(x, z, r = ACTOR_RADIUS) {
+  _circleBlocked(x, z, r = ACTOR_RADIUS, feet = 0) {
     const solids = this._solidsNear(x, z, r + 1.2);
-    for (const b of solids.boxes) if (circleHitsBox(x, z, r, b)) return true;
+    for (const b of solids.boxes) if (circleHitsBox(x, z, r, b) && blocks(b.top ?? boxTop(b), feet)) return true;
     for (const c of solids.circles) {
       const rr = r + c.r;
-      if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr - 1e-9) return true;
+      if ((x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr - 1e-9 && blocks(circleTop(c), feet)) return true;
     }
     if (solids.bounds) {
       const bd = solids.bounds;
@@ -74,13 +95,13 @@ export const collisionMethods = {
     if (this.interior) {
       const it = this.interior;
       for (let tz = tz0; tz <= tz1; tz++) for (let tx = tx0; tx <= tx1; tx++) {
-        if (it.isWall(tx, tz)) boxes.push({ x0: tx, z0: tz, x1: tx + 1, z1: tz + 1 });
+        if (it.isWall(tx, tz)) boxes.push({ x0: tx, z0: tz, x1: tx + 1, z1: tz + 1, top: Infinity });
       }
-      for (const b of it.boxes) boxes.push(b);
+      for (const b of it.boxes) boxes.push({ ...b, top: boxTop(b) });
       return { boxes, circles, bounds };
     }
     for (let tz = tz0; tz <= tz1; tz++) for (let tx = tx0; tx <= tx1; tx++) {
-      if (this._solidTile(tx, tz)) boxes.push({ x0: tx, z0: tz, x1: tx + 1, z1: tz + 1 });
+      if (this._solidTile(tx, tz)) boxes.push({ x0: tx, z0: tz, x1: tx + 1, z1: tz + 1, top: tileTop(this._wallKind(tx, tz)) });
     }
     if (this.openWorld) {
       const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
@@ -99,6 +120,11 @@ export const collisionMethods = {
 
   // A tile blocks movement when it holds a wall. Doors of enterable buildings are closed doors
   // (solid); other doors, such as Construction Kit doors, stay walkable as before.
+  _wallKind(tx, tz) {
+    if (this.openWorld) return this.openWorld.tile(tx, tz).wall;
+    return this.level?.walls[tz]?.[tx];
+  },
+
   _solidTile(tx, tz) {
     let w;
     if (this.openWorld) w = this.openWorld.tile(tx, tz).wall;
@@ -113,7 +139,7 @@ export const collisionMethods = {
   },
 
   // Move a circle from (x, z) by (dx, dz) with axis-separated sliding. Returns the new position.
-  _slideMove(x, z, dx, dz, r = ACTOR_RADIUS) {
+  _slideMove(x, z, dx, dz, r = ACTOR_RADIUS, feet = 0) {
     const p = { x, z };
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.2));
     const sx = dx / steps, sz = dz / steps;
@@ -121,13 +147,13 @@ export const collisionMethods = {
       if (sx !== 0) {
         const before = p.x;
         p.x += sx;
-        if (this._circleBlocked(p.x, p.z, r)) {
+        if (this._circleBlocked(p.x, p.z, r, feet)) {
           p.x = before;
           // Creep up to the wall so the actor rests flush against it.
           let lo = 0, hi = 1;
           for (let k = 0; k < 6; k++) {
             const mid = (lo + hi) / 2;
-            if (this._circleBlocked(before + sx * mid, p.z, r)) hi = mid; else lo = mid;
+            if (this._circleBlocked(before + sx * mid, p.z, r, feet)) hi = mid; else lo = mid;
           }
           p.x = before + sx * lo;
         }
@@ -135,27 +161,27 @@ export const collisionMethods = {
       if (sz !== 0) {
         const before = p.z;
         p.z += sz;
-        if (this._circleBlocked(p.x, p.z, r)) {
+        if (this._circleBlocked(p.x, p.z, r, feet)) {
           p.z = before;
           let lo = 0, hi = 1;
           for (let k = 0; k < 6; k++) {
             const mid = (lo + hi) / 2;
-            if (this._circleBlocked(p.x, before + sz * mid, r)) hi = mid; else lo = mid;
+            if (this._circleBlocked(p.x, before + sz * mid, r, feet)) hi = mid; else lo = mid;
           }
           p.z = before + sz * lo;
         }
       }
     }
-    this._depenetrate(p, r);
+    this._depenetrate(p, r, feet);
     return p;
   },
 
-  _depenetrate(p, r = ACTOR_RADIUS) {
+  _depenetrate(p, r = ACTOR_RADIUS, feet = 0) {
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
       const s = this._solidsNear(p.x, p.z, r + 1.2);
-      for (const b of s.boxes) if (pushOutOfBox(p, r, b)) moved = true;
-      for (const c of s.circles) if (pushOutOfCircle(p, r, c)) moved = true;
+      for (const b of s.boxes) if (blocks(b.top ?? boxTop(b), feet) && pushOutOfBox(p, r, b)) moved = true;
+      for (const c of s.circles) if (blocks(circleTop(c), feet) && pushOutOfCircle(p, r, c)) moved = true;
       if (s.bounds) {
         const bd = s.bounds;
         if (p.x < bd.x0 + r) { p.x = bd.x0 + r; moved = true; }
@@ -166,6 +192,22 @@ export const collisionMethods = {
       if (!moved) break;
     }
     return p;
+  },
+
+  // Height of the low obstacle directly under a circle, or 0 for open ground.
+  _supportHeight(x, z, r = ACTOR_RADIUS) {
+    let top = 0;
+    const s = this._solidsNear(x, z, r + 1.2);
+    for (const b of s.boxes) {
+      const t = b.top ?? boxTop(b);
+      if (t <= JUMP_CLEAR_HEIGHT && circleHitsBox(x, z, r * 0.8, b)) top = Math.max(top, t);
+    }
+    for (const c of s.circles) {
+      const t = circleTop(c);
+      const rr = r * 0.8 + c.r;
+      if (t <= JUMP_CLEAR_HEIGHT && (x - c.x) ** 2 + (z - c.z) ** 2 < rr * rr) top = Math.max(top, t);
+    }
+    return top;
   },
 
   // Find a nearby free spot for spawning an actor (used for followers entering interiors).

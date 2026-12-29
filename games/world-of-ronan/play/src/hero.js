@@ -33,10 +33,21 @@ export const TUNICS = [
   ["Pink", "#c95d91"], ["Brown", "#8a5a34"], ["Cream", "#e8dfc8"], ["Charcoal", "#3e3d45"],
 ];
 
+// Starter armor looks. The full paper-doll and shop system comes later.
+export const ARMORS = [
+  { id: "leather", name: "Leather Jerkin" },
+  { id: "chain", name: "Chainmail" },
+  { id: "plate", name: "Steel Plate" },
+  { id: "robes", name: "Mage Robes" },
+  { id: "rogue", name: "Rogue Hood & Cloak" },
+];
+export const ARMOR_IDS = ARMORS.map((a) => a.id);
+
 export const DEFAULT_HERO = {
   eyes: 1, mouth: 3, nose: 4,
   skin: "#f1c29b", hairStyle: 0, hairColor: "#6e4727", tunic: "#3e8a52",
   race: "human", style: "masculine", build: "athletic", heightScale: 3,
+  armor: "leather",
 };
 
 function intIn(v, lo, hi, fallback) {
@@ -59,6 +70,7 @@ export function sanitizeHero(raw) {
     hairStyle: HAIR_STYLE_IDS.includes(r.hairStyle) || r.hairStyle === 8 ? r.hairStyle : d.hairStyle,
     hairColor: colorIn(r.hairColor, d.hairColor),
     tunic: colorIn(r.tunic, d.tunic),
+    armor: pickIn(r.armor, ARMOR_IDS, d.armor),
     race: pickIn(r.race, RACE_IDS, d.race),
     style: pickIn(r.style, ["masculine", "feminine"], d.style),
     build: pickIn(r.build, BUILD_IDS, d.build),
@@ -90,6 +102,7 @@ export function randomHero() {
     hairStyle: style === "feminine" ? any([2, 3, 5, 9]) : any(HAIR_STYLE_IDS),
     hairColor: any(HAIRS)[1],
     tunic: any(TUNICS)[1],
+    armor: any(ARMOR_IDS),
     race: any(RACE_IDS),
     style,
     build: any(BUILD_IDS),
@@ -286,6 +299,14 @@ function outfitFor(cfg) {
   if (o === "shadow") Object.assign(base, { jacket: "#2e2440", jacketD: "#1f1830", jacketL: "#443660", trim: "#8e1b2c", hood: "#241c30", pants: "#241f2c", kneeBoots: false });
   if (o === "scholar") Object.assign(base, { cape: dark(tunic, 0.15) });
   if (fem && o === "adventurer" && cfg.build !== "heavy") base.cape = null;
+  // Player armor choice only changes the adventurer outfit; NPC uniforms stay as they are.
+  if (o === "adventurer") {
+    const a = ARMOR_IDS.includes(cfg.armor) ? cfg.armor : "leather";
+    base.armor = a;
+    if (a === "robes") Object.assign(base, { pants: dark(tunic, 0.35), boots: "#4a3020", kneeBoots: false });
+    if (a === "rogue") Object.assign(base, { hood: dark(tunic, 0.42), cape: dark(tunic, 0.3), pants: "#3a3330", boots: "#3e2a1c", kneeBoots: false });
+    if (a === "plate") Object.assign(base, { boots: "#4b4038", kneeBoots: false });
+  }
   return base;
 }
 

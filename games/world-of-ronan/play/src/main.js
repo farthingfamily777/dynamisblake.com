@@ -88,7 +88,7 @@ async function boot() {
           dir: (act && act.dir) || "overhead",
           dirSign: (act && act.dirSign != null) ? act.dirSign : 1,
           walking: Boolean(engine.player.walking),
-          skin: hero.skin, sleeve: hero.tunic,
+          skin: hero.skin, sleeve: hero.tunic, armor: hero.armor || "leather",
           colors: engine.weaponColors || null,
         });
       }
@@ -304,7 +304,7 @@ async function boot() {
     onSave: () => {
       engine.refreshHeroSprite();
       engine.renderer.render(engine.scene, engine.camera);
-      adventure?.save();
+      adventure?.saveHeroAppearance();
     },
     onClose: () => {
       if (customizerReturn) $(customizerReturn).classList.remove("hidden");
