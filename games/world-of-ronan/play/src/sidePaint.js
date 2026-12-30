@@ -1,3 +1,4 @@
+import { usesCropHead, paintCropSide, paintSideCropAccessories } from "./cropHead.js";
 // A World of Ronan — profile view of the hero and townsfolk, facing right.
 const INK = "#16110d";
 function mix(hex, target, t) {
@@ -193,6 +194,13 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
   // Neck and profile head.
   poly(ctx,[[x-4,chin-4],[x+4,chin-4],[x+4,sy+2],[x-5,sy+2]],dk(skin,.08),1.3);
   const bw=hh*.46, fw=hh*.43;
+  const cropHead=usesCropHead(cfg,L,O);
+  if(cropHead){
+    paintCropSide(ctx,cfg,{x,top,hh,O});
+  }
+  const alternateHair=cropHead&&st!==15;
+  if(!cropHead||alternateHair){
+  if(!alternateHair){
   const head=[
     x,top,
     x-bw*1.5,top, x-bw*1.4,chin-hh*.3, x-bw*.65,chin-hh*.12,
@@ -203,9 +211,24 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
     x+fw*.9,top+hh*.06, x+fw*.4,top, x,top
   ];
   curve(ctx,head,skin,2);
+  }
 
   if(!O.hood){
     if(st!==7){
+      if(alternateHair)ctx.save();
+      if(alternateHair){
+        // Keep the selected hairstyle from covering the refined profile.
+        const u=hh/21;
+        ctx.beginPath();
+        ctx.moveTo(x-100,top-100);
+        ctx.lineTo(x+7.6*u,top-100);
+        ctx.lineTo(x+7.6*u,top+3.0*u);
+        ctx.quadraticCurveTo(x+1.0*u,top+3.4*u,x+.8*u,top+9.0*u);
+        ctx.lineTo(x+.8*u,top+130);
+        ctx.lineTo(x-100,top+130);
+        ctx.closePath();
+        ctx.clip();
+      }
       const low=st===2||st===9||st===14?chin+6:st===3||st===12?chin+1:chin-hh*.2;
       curve(ctx,[x+fw*.85,top+hh*.29,
         x+fw*.9,top-2,x-bw*.8,top-4,x-bw*1.05,top+hh*.2,
@@ -222,12 +245,14 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
       if(st===6)oval(ctx,x-4,top-3,5,4.5,hair,1.5);
       if(st===8)poly(ctx,[[x-bw-1,top+6],[x-bw+1,top],[x+2,top-5],[x+fw+5,top+4],[x+fw+5,top+6]],O.jacketD,1.5);
       if(st===9)ln(ctx,[[x-5,top+1],[x-10,top+12],[x-10,chin+7]],"#e5dfd0",2);
-      if(st===15){
+      if(!L.hero&&st===15){
         // Short Crop: tousled tufts along the crown
         for(const [dx,dy] of [[-8,-5.5],[-3.5,-7.5],[1,-7],[5,-5]])poly(ctx,[[x+dx-2.4,top-1],[x+dx+0.4,top+dy],[x+dx+2.6,top-1.5]],hair,1.3);
         ln(ctx,[[x-bw*1.2,top+hh*.3],[x-bw*.9,top+hh*.42]],lt(hair,.25),1.1);
       }
+      if(alternateHair)ctx.restore();
     }
+    if(!alternateHair){
     if(cfg.race==="orc")poly(ctx,[[x+1,top+hh*.43],[x-10,top+hh*.32],[x-2,top+hh*.7]],skin,1.4);
     else oval(ctx,x-2,top+hh*.56,2.7,3.8,skin,1.3);
 
@@ -247,6 +272,7 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
     ln(ctx,[[x+fw*.55,chin-hh*.17],[x+fw*.82,chin-hh*.18]],dk(skin,.5),1);
     if(cfg.race==="dwarf"&&!L.fem)poly(ctx,[[x-2,chin-5],[x+fw*.8,chin-4],[x+fw+1,chin+2],[x+3,chin+12],[x-3,chin+4]],hair,1.5);
     if(cfg.race==="orc")poly(ctx,[[x+fw*.6,chin-3],[x+fw*.75,chin-7],[x+fw*.9,chin-3]],"#f1ead8",.8);
+    }
   }else{
     curve(ctx,[x+fw+1,top+4,
       x+2,top-8,x-bw-10,top-3,x-bw-7,top+hh*.55,
@@ -262,40 +288,11 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
   }else if(O.helmet==="sailor"){
     poly(ctx,[[x-bw-1,top+5],[x-bw-2,top-2],[x+fw+1,top-4],[x+fw+1,top+3],[x+fw+5,top+5]],"#1f3f7a",1.5);
   }
+  }
+  if(alternateHair)paintSideCropAccessories(ctx,cfg,{x,top,hh,O,finishOnly:true});
   // ---------- facial hair and headwear in profile (hero options only)
-  if(L.hero&&!O.hood){
-    const beard=cfg.beard, band=cfg.headwear==="bandana";
-    const BC={ginger:["#c4703a","#8e4a22","#dcc39a"],brown:["#5a3a22","#3a2414","#6e4a2e"],goatee:["#4a3020","#2e1d12","#5a3c28"]}[beard];
-    if(BC){
-      if(beard==="goatee"){
-        poly(ctx,[[x+fw*.25,chin-hh*.2],[x+fw*.95,chin-hh*.2],[x+fw*.8,chin+1.5],[x+fw*.35,chin+2.6],[x+fw*.15,chin-hh*.05]],BC[0],1.2);
-      }else{
-        // beard along the jaw and cheek, sideburn up to the ear
-        poly(ctx,[[x-bw*.55,top+hh*.5],[x-bw*.2,top+hh*.5],[x-bw*.05,top+hh*.66],[x+fw*.35,chin-hh*.24],[x+fw*.95,chin-hh*.2],[x+fw*.8,chin+0.6],[x+fw*.45,chin+2.2],[x+fw*.05,chin+2.6],[x-bw*.45,chin-hh*.02],[x-bw*.7,chin-hh*.2],[x-bw*.62,top+hh*.62]],BC[0],1.3);
-        // lighter chin
-        ctx.save();ctx.beginPath();ctx.rect(x+fw*.05,chin-hh*.02,fw*1.2,hh*.3);ctx.clip();
-        ctx.fillStyle=BC[2];ctx.beginPath();ctx.ellipse(x+fw*.5,chin+1.2,fw*.42,hh*.12,0,0,Math.PI*2);ctx.fill();ctx.restore();
-        ln(ctx,[[x-bw*.3,chin-hh*.1],[x-bw*.25,chin+hh*.02]],BC[1],.6);
-      }
-      // mustache
-      poly(ctx,[[x+fw*.45,chin-hh*.27],[x+fw*1.02,chin-hh*.27],[x+fw*.98,chin-hh*.2],[x+fw*.5,chin-hh*.19]],BC[0],.9);
-      ln(ctx,[[x+fw*.6,chin-hh*.17],[x+fw*.9,chin-hh*.18]],INK,.9);
-    }
-    if(band){
-      const t0=top+hh*.2, t1=top+hh*.43;
-      // band across the brow and around the back of the head
-      poly(ctx,[[x-bw*1.55,t0+1.2],[x+fw*.98,t0-0.4],[x+fw*1.0,t1-0.2],[x-bw*1.5,t1+1.6]],"#f1eee6",1.3);
-      ctx.fillStyle="#1d1a18";
-      for(const [px,py] of [[x-bw*.9,(t0+t1)/2+1.2],[x-bw*.2,(t0+t1)/2+0.8],[x+fw*.45,(t0+t1)/2+0.5]]){
-        ctx.beginPath();ctx.arc(px,py,.75,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle="#1d1a18";ctx.lineWidth=.5;ctx.beginPath();ctx.arc(px,py,1.5,.3,Math.PI*1.6);ctx.stroke();
-      }
-      // knot at the back with two tails sticking out behind
-      const kx=x-bw*1.5, ky=(t0+t1)/2+1.4;
-      poly(ctx,[[kx+1,ky-1],[kx-6,ky-6.5],[kx-8.2,ky-5.2],[kx-2,ky+1]],"#f1eee6",1.1);
-      poly(ctx,[[kx,ky+0.5],[kx-7.5,ky+3.5],[kx-8.6,ky+5.8],[kx-1.5,ky+2.6]],"#d6d1c4",1.1);
-      oval(ctx,kx,ky,2.4,2.3,"#f1eee6",1.2);
-    }
+  if(L.hero&&!O.hood&&!cropHead&&((cfg.beard&&cfg.beard!=="none")||cfg.headwear==="bandana")){
+    paintSideCropAccessories(ctx,cfg,{x,top,hh,O});
   }
   if(a==="denim"){
     // open denim shirt: navy tee at the chest, collar, cord necklace
@@ -305,3 +302,4 @@ export function paintSideCharacter(ctx,cfg,L,O,P,weapon,drawWeapon) {
   }
   ctx.restore();
 }
+ 

@@ -1,4 +1,5 @@
 import { paintSideCharacter } from "./sidePaint.js";
+import { usesCropHead, paintCropHead, paintCropAccessories } from "./cropHead.js";
 import { paintArmorBody, paintArmorArms } from "./armorPaint.js";
 // A World of Ronan — hand-painted 90s comic-book character painter.
 // Draws smooth, ink-outlined, matte cel-shaded characters (no pixel blocks) with
@@ -273,198 +274,8 @@ export function paintFace(ctx, cfg, { headTop, chin, hw, headH, mood = 0 }) {
   ctx.restore();
 }
 
-const BEARD_COLS = {
-  ginger: { base: "#cf7c3e", dark: "#9a5226", light: "#e8b87e", chin: "#e3cba0" },
-  brown:  { base: "#5a3a22", dark: "#3a2414", light: "#7a5436", chin: "#6e4a2e" },
-  goatee: { base: "#4a3020", dark: "#2e1d12", light: "#6a4a32", chin: "#5a3c28" },
-};
-
-function paisleyMarks(ctx, pts, scale = 1) {
-  ctx.save();
-  ctx.strokeStyle = "#1d1a18"; ctx.fillStyle = "#1d1a18"; ctx.lineWidth = 0.55 * scale;
-  for (const [x, y, r] of pts) {
-    // small paisley teardrop curl
-    ctx.beginPath();
-    ctx.moveTo(x, y - 1.3 * scale);
-    ctx.quadraticCurveTo(x + 1.4 * scale, y - 0.2 * scale, x + 0.5 * scale, y + 1.1 * scale);
-    ctx.quadraticCurveTo(x - 1.2 * scale, y + 1.0 * scale, x - 1.0 * scale, y - 0.3 * scale);
-    ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y + 0.1 * scale, 0.38 * scale, 0, Math.PI * 2); ctx.fill();
-  }
-  // dotted border rows
-  ctx.restore();
-}
-
 export function paintBeardAndHeadwear(ctx, cfg, G) {
-  const { CX, back, headTop, chin, hw, headH, hair } = G;
-  const beard = BEARD_COLS[cfg.beard] ? cfg.beard : "none";
-  const band = cfg.headwear === "bandana";
-  const hh = headH;
-  ctx.save();
-  ctx.lineJoin = "round"; ctx.lineCap = "round";
-
-  if (!back && beard !== "none") {
-    const B = BEARD_COLS[beard];
-    const mouthY = headTop + hh * 0.82;
-    const noseY = headTop + hh * 0.66;
-    if (beard === "goatee") {
-      outlined(ctx, (c) => {
-        c.moveTo(CX - 3.4, mouthY + 1.6);
-        c.quadraticCurveTo(CX - 4.2, chin + 1.5, CX, chin + 3.2);
-        c.quadraticCurveTo(CX + 4.2, chin + 1.5, CX + 3.4, mouthY + 1.6);
-        c.quadraticCurveTo(CX, mouthY + 3.2, CX - 3.4, mouthY + 1.6);
-      }, B.base, 1.4);
-    } else {
-      // Full short beard hugging a broad jaw, with sideburns up to the ears
-      const jaw = (c) => {
-        c.moveTo(CX - hw - 0.2, headTop + hh * 0.5);
-        c.lineTo(CX - hw + 0.4, chin - hh * 0.2);
-        c.lineTo(CX - hw * 0.56, chin + 1.4);
-        c.quadraticCurveTo(CX, chin + 3.4, CX + hw * 0.56, chin + 1.4);
-        c.lineTo(CX + hw - 0.4, chin - hh * 0.2);
-        c.lineTo(CX + hw + 0.2, headTop + hh * 0.5);
-        c.lineTo(CX + hw - 2.6, headTop + hh * 0.56);
-        c.quadraticCurveTo(CX + hw - 3.2, mouthY - 1.2, CX + hw * 0.62, mouthY - 1.6);
-        c.quadraticCurveTo(CX + hw * 0.5, mouthY + 2.2, CX + 3.6, mouthY + 2.6);
-        c.quadraticCurveTo(CX, mouthY + 3.6, CX - 3.6, mouthY + 2.6);
-        c.quadraticCurveTo(CX - hw * 0.5, mouthY + 2.2, CX - hw * 0.62, mouthY - 1.6);
-        c.quadraticCurveTo(CX - hw + 3.2, mouthY - 1.2, CX - hw + 2.6, headTop + hh * 0.56);
-        c.closePath();
-      };
-      const jawFill = (fill) => { ctx.beginPath(); jaw(ctx); ctx.fillStyle = fill; ctx.fill("evenodd"); };
-      jawFill(B.base);
-      ctx.beginPath(); jaw(ctx); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
-      // Lighter, blond-gray chin patch (Blake's beard lightens at the chin)
-      ctx.save(); ctx.beginPath(); jaw(ctx); ctx.clip("evenodd");
-      ctx.fillStyle = B.chin;
-      ctx.beginPath();
-      ctx.moveTo(CX - hw * 0.42, chin - hh * 0.02);
-      ctx.quadraticCurveTo(CX, chin - hh * 0.1, CX + hw * 0.42, chin - hh * 0.02);
-      ctx.lineTo(CX + hw * 0.5, chin + 4);
-      ctx.lineTo(CX - hw * 0.5, chin + 4);
-      ctx.closePath(); ctx.fill();
-      // cel shadow on the right cheek of the beard
-      ctx.fillStyle = B.dark; ctx.globalAlpha = 0.55;
-      ctx.fillRect(CX + hw * 0.5, headTop + hh * 0.5, hw, hh);
-      ctx.globalAlpha = 1;
-      // short beard texture strokes
-      ctx.strokeStyle = B.dark; ctx.lineWidth = 0.6;
-      for (const [dx, dy] of [[-0.72, 0.72], [-0.5, 0.86], [0.55, 0.84], [0.74, 0.7]]) {
-        ctx.beginPath(); ctx.moveTo(CX + dx * hw, headTop + dy * hh); ctx.lineTo(CX + dx * hw * 0.92, headTop + dy * hh + 1.6); ctx.stroke();
-      }
-      ctx.restore();
-      ctx.beginPath(); jaw(ctx); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
-      // mouth opening stays skin: redraw inner edge ink
-    }
-    // Mustache
-    const mCol = beard === "ginger" ? B.base : B.base;
-    outlined(ctx, (c) => {
-      c.moveTo(CX - 4.6, noseY + 2.2);
-      c.quadraticCurveTo(CX - 2.2, noseY + 1.2, CX, noseY + 2.0);
-      c.quadraticCurveTo(CX + 2.2, noseY + 1.2, CX + 4.6, noseY + 2.2);
-      c.quadraticCurveTo(CX + 3.2, mouthY - 0.6, CX + 0.8, mouthY - 1.2);
-      c.lineTo(CX, mouthY - 0.6);
-      c.lineTo(CX - 0.8, mouthY - 1.2);
-      c.quadraticCurveTo(CX - 3.2, mouthY - 0.6, CX - 4.6, noseY + 2.2);
-    }, mCol, 1.1);
-    // Warm friendly smile showing between mustache and beard
-    ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(CX - 2.6, mouthY + 0.3);
-    ctx.quadraticCurveTo(CX, mouthY + (beard === "ginger" ? 1.7 : 1.1), CX + 2.6, mouthY + 0.3);
-    ctx.stroke();
-    if (beard === "ginger") {
-      // soft ruddy cheeks
-      ctx.fillStyle = "#e39a7c"; ctx.globalAlpha = 0.38;
-      for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(CX + side * hw * 0.62, noseY + 0.6, 2.2, 1.3, 0, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalAlpha = 1;
-      // strong straight nose: bridge line + defined base
-      ctx.strokeStyle = dk(cfg.skin, 0.5); ctx.lineWidth = 1.0;
-      ctx.beginPath(); ctx.moveTo(CX - 0.9, headTop + hh * 0.5); ctx.lineTo(CX - 1.1, noseY - 0.2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(CX - 1.8, noseY + 0.5); ctx.quadraticCurveTo(CX, noseY + 1.3, CX + 1.8, noseY + 0.5); ctx.stroke();
-    }
-  }
-  if (back && beard !== "none" && beard !== "goatee") {
-    // Beard edge peeking past the jaw from behind
-    const B = BEARD_COLS[beard];
-    for (const side of [-1, 1]) {
-      outlined(ctx, (c) => {
-        c.moveTo(CX + side * (hw - 0.4), headTop + hh * 0.62);
-        c.lineTo(CX + side * (hw + 0.6), chin - hh * 0.12);
-        c.lineTo(CX + side * (hw * 0.5), chin + 2.2);
-        c.lineTo(CX + side * (hw * 0.55), chin - hh * 0.02);
-        c.closePath();
-      }, B.base, 1.2);
-    }
-    outlined(ctx, (c) => {
-      c.moveTo(CX - hw * 0.5, chin + 0.4);
-      c.quadraticCurveTo(CX, chin + 3.2, CX + hw * 0.5, chin + 0.4);
-      c.lineTo(CX + hw * 0.4, chin - 0.6);
-      c.quadraticCurveTo(CX, chin + 1.2, CX - hw * 0.4, chin - 0.6);
-    }, BEARD_COLS[beard].chin, 1.1);
-  }
-
-  if (band) {
-    const top = headTop + hh * 0.2;
-    const bot = headTop + hh * 0.43;
-    const cloth = "#f1eee6", clothD = "#d6d1c4";
-    if (!back) {
-      // Bandana worn as a headband across the brow, hair tousled above it
-      const bandPath = (c) => {
-        c.moveTo(CX - hw - 1.6, top + 0.4);
-        c.quadraticCurveTo(CX, top - 1.2, CX + hw + 1.6, top + 0.4);
-        c.lineTo(CX + hw + 1.4, bot + 0.4);
-        c.quadraticCurveTo(CX, bot - 0.6, CX - hw - 1.4, bot + 0.4);
-        c.closePath();
-      };
-      outlined(ctx, bandPath, cloth, 1.5);
-      ctx.save(); ctx.beginPath(); bandPath(ctx); ctx.clip();
-      ctx.fillStyle = clothD; ctx.fillRect(CX + hw * 0.45, top - 3, hw, hh * 0.4);
-      paisleyMarks(ctx, [[-hw * 0.62, (top + bot) / 2], [-hw * 0.2, (top + bot) / 2 + 0.3], [hw * 0.22, (top + bot) / 2 + 0.3], [hw * 0.64, (top + bot) / 2]], 0.95);
-      ctx.restore();
-      ctx.beginPath(); bandPath(ctx); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
-      // folded knot bulge at the side edge
-      outlined(ctx, (c) => { c.ellipse(CX + hw + 1.6, (top + bot) / 2 + 0.2, 1.8, 2.6, 0.3, 0, Math.PI * 2); }, cloth, 1.2);
-    } else {
-      // Back of the head: band wraps around, knotted with two tails sticking out
-      const bandPath = (c) => {
-        c.moveTo(CX - hw - 2.2, top + 0.6);
-        c.quadraticCurveTo(CX, top + 2.4, CX + hw + 2.2, top + 0.6);
-        c.lineTo(CX + hw + 2.0, bot + 0.8);
-        c.quadraticCurveTo(CX, bot + 2.6, CX - hw - 2.0, bot + 0.8);
-        c.closePath();
-      };
-      outlined(ctx, bandPath, cloth, 1.5);
-      ctx.save(); ctx.beginPath(); bandPath(ctx); ctx.clip();
-      ctx.fillStyle = clothD; ctx.fillRect(CX + hw * 0.45, top - 3, hw + 4, hh * 0.4);
-      paisleyMarks(ctx, [[-hw * 0.66, (top + bot) / 2 + 1.4], [-hw * 0.3, (top + bot) / 2 + 2], [hw * 0.34, (top + bot) / 2 + 2], [hw * 0.7, (top + bot) / 2 + 1.4]], 0.95);
-      ctx.restore();
-      ctx.beginPath(); bandPath(ctx); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
-      // tails sticking out from the knot: one up and out, one down and out
-      const ky = (top + bot) / 2 + 1.6;
-      outlined(ctx, (c) => {
-        c.moveTo(CX + 2.5, ky - 1.5);
-        c.quadraticCurveTo(CX + 7, ky - 6, CX + 11.5, ky - 10.5);
-        c.lineTo(CX + 13.6, ky - 8.2);
-        c.quadraticCurveTo(CX + 9, ky - 3.5, CX + 4.2, ky + 1.2);
-        c.closePath();
-      }, cloth, 1.3);
-      ctx.fillStyle = "#1d1a18"; ctx.beginPath(); ctx.arc(CX + 9.2, ky - 5.4, 0.7, 0, Math.PI * 2); ctx.fill();
-      outlined(ctx, (c) => {
-        c.moveTo(CX + 3, ky + 0.5);
-        c.quadraticCurveTo(CX + 8, ky + 2.5, CX + 12.5, ky + 7.5);
-        c.lineTo(CX + 10.6, ky + 9.6);
-        c.quadraticCurveTo(CX + 6.5, ky + 5.5, CX + 2.2, ky + 2.6);
-        c.closePath();
-      }, clothD, 1.3);
-      ctx.fillStyle = "#1d1a18"; ctx.beginPath(); ctx.arc(CX + 8.6, ky + 4.8, 0.7, 0, Math.PI * 2); ctx.fill();
-      // the knot
-      outlined(ctx, (c) => { c.ellipse(CX + 1.6, ky, 3.0, 2.7, 0, 0, Math.PI * 2); }, cloth, 1.3);
-      ctx.strokeStyle = "#1d1a18"; ctx.lineWidth = 0.6;
-      ctx.beginPath(); ctx.moveTo(CX + 0.4, (top + bot) / 2 + 0.4); ctx.lineTo(CX + 2.6, (top + bot) / 2 + 2.8); ctx.stroke();
-    }
-  }
-  ctx.restore();
+  paintCropAccessories(ctx, cfg, G);
 }
 
 export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", time = 0, mood = 0, weapon = null, element = null, drawFace = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
@@ -530,7 +341,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   const longBack = style === 2 || style === 9 || style === 14;
   const hairSway = P.stride * 1.2;
   if (!O.hood && style !== 7) {
-    if (longBack || back) {
+    if ((longBack || back) && !(L.hero && style === 15 && !O.helmet && cfg.race !== "orc")) {
       const ext = style === 9 ? 11 : style === 14 ? 10 : longBack ? 8 : 2;
       const bottom = longBack ? chin + (style === 14 ? 38 : style === 9 ? 32 : 25) : style === 3 ? chin + 7 : chin + 1;
       outlined(ctx, (c) => {
@@ -823,15 +634,13 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   paintArmorBody(ctx, cfg, L, O, { CX, back, shoulderY, torsoBot, waistY, beltY, hipY, belly, torsoPath, groundY, sway });
   paintArmorArms(ctx, O, G_arms, armR);
 
-  // ---------- head
-  // ears
-  for (const side of [-1, 1]) {
-    ctx.beginPath(); ctx.ellipse(CX + side * (hw + 0.5), headTop + L.headH * 0.55, 2.4, 4, 0, 0, Math.PI * 2);
-    ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
-    if (cfg.race === "orc") {
-      outlined(ctx, (c) => { c.moveTo(CX + side * hw, headTop + L.headH * 0.5); c.lineTo(CX + side * (hw + 7), headTop + L.headH * 0.36); c.lineTo(CX + side * (hw + 1), headTop + L.headH * 0.62); }, skin, 1.6);
-    }
+  const cropHead = usesCropHead(cfg, L, O);
+  if (cropHead) {
+    paintCropHead(ctx, cfg, { CX, back, headTop, hw, headH: L.headH, mood, O });
   }
+  const alternateHair = cropHead && style !== 15;
+  if (!cropHead || alternateHair) {
+  // ---------- head
   const headPath = (c) => {
     const top = headTop, bot = chin + 1;
     c.moveTo(CX, top);
@@ -850,10 +659,20 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     }
     c.bezierCurveTo(CX - hw - 0.8, top + L.headH * 0.50, CX - hw - 0.8, top, CX, top);
   };
+  // ears
+  if (!alternateHair) {
+  for (const side of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(CX + side * (hw + 0.5), headTop + L.headH * 0.55, 2.4, 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.6; ctx.stroke();
+    if (cfg.race === "orc") {
+      outlined(ctx, (c) => { c.moveTo(CX + side * hw, headTop + L.headH * 0.5); c.lineTo(CX + side * (hw + 7), headTop + L.headH * 0.36); c.lineTo(CX + side * (hw + 1), headTop + L.headH * 0.62); }, skin, 1.6);
+    }
+  }
   outlined(ctx, headPath, skin, 2.2);
   celShadow(ctx, headPath, skin, CX + hw * 0.45);
   ctx.beginPath(); headPath(ctx); ctx.closePath(); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
 
+  }
   // ---------- back of the head: hair covers the skull, ears stay at the sides, nape meets the neck
   if (back && !O.hood) {
     const hh = L.headH;
@@ -944,7 +763,7 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
           ctx.fillStyle = hair; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.4; ctx.stroke();
         }
       }
-      if (style === 15) {
+      if (!L.hero && style === 15) {
         // Short Crop from behind: tousled crown tufts
         for (const [dx, dy] of [[-6, -5.5], [-2, -7.5], [2.5, -6.8], [6, -4.8]]) {
           ctx.beginPath(); ctx.moveTo(CX + dx - 2.6, headTop + 0.5); ctx.lineTo(CX + dx, headTop + dy); ctx.lineTo(CX + dx + 2.6, headTop + 0.5);
@@ -1018,6 +837,13 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
           c.lineTo(CX + 0.8, headTop + 6.4);
           c.lineTo(CX - 2.8, headTop + 3.2);
           c.lineTo(CX - hw + 0.8, headTop + 6.2);
+        } else if (style === 15 && L.hero) {
+          // Short Crop fallback: low, softly rounded crown.
+          c.moveTo(CX - hw - 0.8, headTop + 6.6);
+          c.bezierCurveTo(CX - hw - 2.2, headTop - 4.2, CX + hw + 2.2, headTop - 4.2, CX + hw + 0.8, headTop + 6.6);
+          c.lineTo(CX + hw - 0.6, headTop + 5.4);
+          c.quadraticCurveTo(CX + hw * 0.5, headTop + 3.2, CX + hw * 0.1, headTop + 3.8);
+          c.quadraticCurveTo(CX - hw * 0.4, headTop + 2.6, CX - hw + 0.6, headTop + 5.0);
         } else if (style === 15) {
           // Short Crop: clipped short at the sides, tousled textured top
           c.moveTo(CX - hw - 0.8, headTop + 6.6);
@@ -1128,8 +954,12 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
     ctx.fillStyle = "#f2f2f2"; ctx.fillRect(CX - hw - 2, headTop + 3, L.headW + 4, 2);
   }
 
+  }
+
   // ---------- face
-  if (!back && drawFace) {
+  if (cropHead) {
+    // The refined head and its accessories are already drawn.
+  } else if (!back && drawFace) {
     drawFace(ctx, { headTop, chin, hw, L });
   if (!back) {
     if (O.visorBand) {
@@ -1197,7 +1027,9 @@ export function paintCharacter(ctx, cfg, L, O, { view = "front", pose = "idle", 
   }
 
   // ---------- facial hair and headwear (hero options; NPCs never set these)
-  if (L.hero && !O.hood) {
+  if (alternateHair) {
+    paintCropAccessories(ctx, cfg, { CX, back, headTop, chin, hw, headH: L.headH, hair, fem, finishOnly: true, O });
+  } else if (L.hero && !O.hood && !cropHead) {
     paintBeardAndHeadwear(ctx, cfg, { CX, back, headTop, chin, hw, headH: L.headH, hair, fem });
   }
 

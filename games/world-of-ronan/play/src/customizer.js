@@ -429,10 +429,18 @@ export class HeroCustomizer {
     const front = renderCharacter(this.draft, { view: "front", canvas: this.front });
     renderCharacter(this.draft, { view: "back", canvas: this.back });
     const f = this.face.getContext("2d");
-    f.imageSmoothingEnabled = false;
-    f.clearRect(0, 0, 52, 52);
+    const draft = this.draft;
+    const refined = draft.hairStyle === 15 || (draft.beard && draft.beard !== "none") || draft.headwear === "bandana";
+    const faceSize = refined ? 312 : 52;
+    if (this.face.width !== faceSize) { this.face.width = faceSize; this.face.height = faceSize; }
+    this.face.style.imageRendering = refined ? "auto" : "";
+    f.imageSmoothingEnabled = !!refined;
+    f.imageSmoothingQuality = "high";
+    f.clearRect(0, 0, faceSize, faceSize);
     const crop = headCrop(this.draft);
-    f.drawImage(front, crop.x, crop.y, crop.size, crop.size, 0, 0, 52, 52);
+    const D = refined ? 4 : 1;
+    const portrait = refined ? renderCharacter(this.draft, { view: "front", detail: D }) : front;
+    f.drawImage(portrait, crop.x * D, crop.y * D, crop.size * D, crop.size * D, 0, 0, faceSize, faceSize);
     for (const key of ["eyes", "mouth", "nose"]) {
       this.counters[key].textContent = (this.draft[key] + 1) + " / 100";
     }
