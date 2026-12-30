@@ -2,7 +2,7 @@
 import { audio } from "./audio.js";
 import {
   HAIR_STYLES, HAIR_STYLE_IDS, HAIRS, SKINS, TUNICS, CHAR_W, CHAR_H, headCrop, ARMORS,
-  getHero, saveHero, randomHero, renderCharacter,
+  getHero, saveHero, randomHero, renderCharacter, BEARDS, HEADWEAR, BLAKE_PRESET,
 } from "./hero.js";
 import { RACES, STYLES, BUILDS, RACE_SKINS, heightLabel } from "./looks.js";
 import { COLOR_WEAPONS, COLOR_PRESETS, cleanWeaponColors } from "./loadout.js";
@@ -52,6 +52,25 @@ export class HeroCustomizer {
     panel.appendChild(this.options);
 
     this.choices = [];
+    // One-tap look presets
+    const presetSection = el("div", "hero-choice");
+    presetSection.id = "hero-preset-section";
+    const pHead = el("div", "hero-palette-head");
+    pHead.appendChild(el("div", "hero-label", "Look Preset"));
+    this.presetCurrent = el("div", "hero-current");
+    this.presetCurrent.id = "hero-preset-current";
+    pHead.appendChild(this.presetCurrent);
+    presetSection.appendChild(pHead);
+    const pGrid = el("div", "hero-choice-grid hero-choice-preset");
+    this.presetBtn = button("Blake", "hero-choice-btn", "hero-preset-blake", () => {
+      Object.assign(this.draft, BLAKE_PRESET);
+      this.render();
+    });
+    this.presetBtn.setAttribute("aria-label", "Look Preset: Blake");
+    pGrid.appendChild(this.presetBtn);
+    presetSection.appendChild(pGrid);
+    this.options.appendChild(presetSection);
+
     this._choice("race", "Race", RACES, (id) => {
       this.draft.race = id;
       // Switching race picks a natural skin tone for that race.
@@ -64,6 +83,8 @@ export class HeroCustomizer {
     });
     this._choice("build", "Body Build", BUILDS, (id) => { this.draft.build = id; });
     this._choice("armor", "Armor", ARMORS, (id) => { this.draft.armor = id; });
+    this._choice("beard", "Facial Hair", BEARDS, (id) => { this.draft.beard = id; });
+    this._choice("headwear", "Headwear", HEADWEAR, (id) => { this.draft.headwear = id; });
 
     const heightRow = el("div", "hero-height-row");
     heightRow.appendChild(el("div", "hero-label", "Height Scale"));
@@ -427,6 +448,10 @@ export class HeroCustomizer {
       }
       ch.current.textContent = name;
     }
+    const isBlake = Object.keys(BLAKE_PRESET).every((k) => this.draft[k] === BLAKE_PRESET[k]);
+    this.presetBtn.classList.toggle("selected", isBlake);
+    this.presetBtn.setAttribute("aria-pressed", isBlake ? "true" : "false");
+    this.presetCurrent.textContent = isBlake ? "Blake" : "Custom";
     this.heightInput.value = String(this.draft.heightScale);
     this.heightLabel.textContent = heightLabel(this.draft.race, this.draft.heightScale);
     for (const pal of this.swatches) {

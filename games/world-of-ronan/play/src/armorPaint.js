@@ -602,6 +602,91 @@ export function paintArmorBody(ctx, cfg, L, O, G) {
     if (!back) band(ctx, CX - 2.6, beltY - 1.4, 5.2, 5.8, "#c8a258");
   }
 
+  // ------------------------------------------------------------------ 12. DENIM WANDERER (open light denim shirt over navy tee, cord necklace)
+  if (a === "denim") {
+    const denim = "#9dbad6", denimD = "#7a9cbd", denimL = "#c3d7ea", seam = "#e8eef4";
+    const tee = "#2b3766", teeD = "#1f294d";
+    fillTorso(ctx, G, denim, denimD);
+    if (!back) {
+      // Navy crew-neck tee visible in the open shirt
+      const openTop = 6.2, openBot = 4.4;
+      ctx.save();
+      ctx.beginPath(); G.torsoPath(ctx); ctx.closePath(); ctx.clip();
+      ctx.fillStyle = tee;
+      ctx.beginPath();
+      ctx.moveTo(CX - openTop, shoulderY - 2);
+      ctx.lineTo(CX + openTop, shoulderY - 2);
+      ctx.lineTo(CX + openBot, torsoBot + 2);
+      ctx.lineTo(CX - openBot, torsoBot + 2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = teeD; ctx.fillRect(CX + 1.5, shoulderY - 2, 8, torsoBot - shoulderY + 6);
+      // tee crew collar
+      ctx.strokeStyle = "#3d4a80"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(CX - 4.2, shoulderY + 0.5); ctx.quadraticCurveTo(CX, shoulderY + 4.2, CX + 4.2, shoulderY + 0.5); ctx.stroke();
+      ctx.restore();
+      // Dark cord necklace with a small pendant
+      ctx.strokeStyle = "#2a211c"; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.moveTo(CX - 4.4, shoulderY - 0.5); ctx.quadraticCurveTo(CX - 3.2, shoulderY + 9, CX, shoulderY + 11.5); ctx.quadraticCurveTo(CX + 3.2, shoulderY + 9, CX + 4.4, shoulderY - 0.5); ctx.stroke();
+      ctx.fillStyle = "#b5433a"; ctx.beginPath(); ctx.ellipse(CX, shoulderY + 13, 1.2, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.6; ctx.stroke();
+      ctx.fillStyle = "#3f7f8c"; ctx.beginPath(); ctx.arc(CX + 1.8, shoulderY + 11.6, 0.9, 0, Math.PI * 2); ctx.fill();
+      // Shirt fronts: collar points and placket edges with buttons
+      for (const side of [-1, 1]) {
+        outlined(ctx, (c) => {
+          c.moveTo(CX + side * 4.2, shoulderY - 1.2);
+          c.lineTo(CX + side * 10.5, shoulderY + 1.2);
+          c.lineTo(CX + side * 6.4, shoulderY + 7.2);
+        }, denimL, 1.2);
+        ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(CX + side * 6.4, shoulderY + 7.2);
+        ctx.lineTo(CX + side * openBot, torsoBot + 1);
+        ctx.stroke();
+        ctx.strokeStyle = seam; ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(CX + side * 7.6, shoulderY + 8.5);
+        ctx.lineTo(CX + side * (openBot + 1.2), torsoBot);
+        ctx.stroke();
+      }
+      // Chest pockets with flaps
+      for (const side of [-1, 1]) {
+        const px = CX + side * (L.ch * 0.62) - 3.4;
+        const py = shoulderY + 12;
+        ctx.fillStyle = side < 0 ? denim : denimD; ctx.fillRect(px, py, 6.8, 7);
+        ctx.strokeStyle = INK; ctx.lineWidth = 0.9; ctx.strokeRect(px, py, 6.8, 7);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 3.4, py + 2.4); ctx.lineTo(px + 6.8, py); ctx.stroke();
+      }
+      // Buttons on the wearer's left placket
+      ctx.fillStyle = "#f1eee6";
+      for (let i = 0; i < 3; i++) {
+        const t = i / 3;
+        ctx.beginPath(); ctx.arc(CX - 6.2 + t * 1.6, shoulderY + 12 + i * 8, 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+      restrokeTorso(ctx, G);
+    } else {
+      // Back: denim yoke seam and center pleat
+      ctx.save();
+      ctx.beginPath(); G.torsoPath(ctx); ctx.closePath(); ctx.clip();
+      ctx.strokeStyle = seam; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(CX - L.sh + 2, shoulderY + 8); ctx.quadraticCurveTo(CX, shoulderY + 11, CX + L.sh - 2, shoulderY + 8); ctx.stroke();
+      ctx.strokeStyle = denimD; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.moveTo(CX, shoulderY + 9.5); ctx.lineTo(CX, torsoBot); ctx.stroke();
+      ctx.strokeStyle = "#2a211c"; ctx.lineWidth = 1.0;
+      ctx.beginPath(); ctx.moveTo(CX - 4.4, shoulderY - 0.5); ctx.quadraticCurveTo(CX, shoulderY + 2.2, CX + 4.4, shoulderY - 0.5); ctx.stroke();
+      ctx.restore();
+      restrokeTorso(ctx, G);
+      // back collar
+      outlined(ctx, (c) => {
+        c.moveTo(CX - 7, shoulderY - 1.5);
+        c.lineTo(CX + 7, shoulderY - 1.5);
+        c.lineTo(CX + 5.5, shoulderY + 3.2);
+        c.lineTo(CX - 5.5, shoulderY + 3.2);
+      }, denimL, 1.2);
+    }
+    band(ctx, CX - beltHalf - 1, beltY - 1, beltHalf * 2 + 2, 4.4, "#4a3222");
+    if (!back) band(ctx, CX - 2.4, beltY - 1.2, 4.8, 4.8, "#b9b2a4");
+  }
+
   // ------------------------------------------------------------------ 11. CAPED PALADIN (Heroic original, no emblem)
   if (a === "paladin") {
     const suit = tunic, suitD = dk(tunic, 0.28), suitL = lt(tunic, 0.22);
@@ -653,6 +738,9 @@ export function paintArmorArms(ctx, O, arms, armR) {
     } else if (a === "reporter" || a === "billionaire") {
       // Crisp white dress shirt cuff peeking at wrist
       capsule(ctx, ex + (hx - ex) * 0.78, ey + (hy - ey) * 0.78, hx - (hx - ex) * 0.08, hy - (hy - ey) * 0.08, armR * 0.84, armR * 0.8, "#f4f2ec", 1.4);
+    } else if (a === "denim") {
+      // Rolled denim cuff at the forearm
+      capsule(ctx, ex + (hx - ex) * 0.55, ey + (hy - ey) * 0.55, ex + (hx - ex) * 0.78, ey + (hy - ey) * 0.78, armR * 1.0, armR * 0.96, "#c3d7ea", 1.4);
     } else if (a === "duster") {
       // Cuffed trench sleeve strap
       capsule(ctx, ex + (hx - ex) * 0.65, ey + (hy - ey) * 0.65, hx - (hx - ex) * 0.12, hy - (hy - ey) * 0.12, armR * 0.92, armR * 0.86, "#523522", 1.5);

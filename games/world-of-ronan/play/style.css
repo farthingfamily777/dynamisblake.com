@@ -1999,3 +1999,6 @@ body.big-text #kneel-line { font-size: 23px; }
   #realm-compass { top: 128px; }
   body.realm-hud #stealth-meter { top: 170px; }
 }
+
+/* APOG-21: look presets */
+.hero-choice-preset { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -9,9 +9,9 @@ export const HERO_KEY = "casa_remake_hero_v1";
 // Index 8 is reserved for the citizen pilgrim cap.
 export const HAIR_STYLES = [
   "Short", "Spiky", "Long", "Bob", "Curly", "Ponytail", "Top Bun", "Bald", "Rogue Waves",
-  "Slick Back", "Side Part", "Swept Auburn", "Wild Spiked", "Long Flowing",
+  "Slick Back", "Side Part", "Swept Auburn", "Wild Spiked", "Long Flowing", "Short Crop",
 ];
-export const HAIR_STYLE_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14];
+export const HAIR_STYLE_IDS = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
 
 export const SKINS = [
   ["Porcelain", "#fde4cc"], ["Light", "#f8d3b4"], ["Peach", "#f1c29b"], ["Warm", "#e6b087"],
@@ -25,7 +25,7 @@ export const SKINS = [
 
 export const HAIRS = [
   ["Black", "#241c18"], ["Dark Brown", "#473122"], ["Brown", "#6e4727"], ["Chestnut", "#9a6633"],
-  ["Honey", "#c49448"], ["Blonde", "#d9b76c"], ["Auburn", "#963e24"], ["Red", "#c4522c"],
+  ["Honey", "#c49448"], ["Blonde", "#d9b76c"], ["Strawberry Blond", "#c98a4e"], ["Auburn", "#963e24"], ["Red", "#c4522c"],
   ["Gray", "#777b83"], ["White", "#e4e1d8"], ["Green", "#3f9b62"], ["Teal", "#2f9eaa"],
   ["Blue", "#3e65c4"], ["Purple", "#8a4fb5"], ["Pink", "#dc6fa8"],
 ];
@@ -49,7 +49,27 @@ export const ARMORS = [
   { id: "reporter", name: "Gentleman Reporter" },
   { id: "billionaire", name: "Noble Billionaire" },
   { id: "paladin", name: "Caped Paladin" },
+  { id: "denim", name: "Denim Wanderer" },
 ];
+export const BEARDS = [
+  { id: "none", name: "None" },
+  { id: "ginger", name: "Full Ginger Beard" },
+  { id: "brown", name: "Short Brown Beard" },
+  { id: "goatee", name: "Goatee" },
+];
+export const BEARD_IDS = BEARDS.map((b) => b.id);
+export const HEADWEAR = [
+  { id: "none", name: "None" },
+  { id: "bandana", name: "Paisley Bandana" },
+];
+export const HEADWEAR_IDS = HEADWEAR.map((h) => h.id);
+// One-tap look: Blake, drawn as a flattering heroic 90s animated-series cartoon.
+export const BLAKE_PRESET = {
+  race: "human", style: "masculine", build: "sturdy", heightScale: 3,
+  skin: "#f8d3b4", hairStyle: 15, hairColor: "#c98a4e",
+  beard: "ginger", headwear: "bandana", armor: "denim", tunic: "#34416f",
+  eyes: 1, nose: 6, mouth: 3,
+};
 export const ARMOR_IDS = ARMORS.map((a) => a.id);
 
 export const DEFAULT_HERO = {
@@ -57,6 +77,7 @@ export const DEFAULT_HERO = {
   skin: "#f1c29b", hairStyle: 0, hairColor: "#6e4727", tunic: "#3e8a52",
   race: "human", style: "masculine", build: "athletic", heightScale: 3,
   armor: "leather",
+  beard: "none", headwear: "none",
 };
 
 function intIn(v, lo, hi, fallback) {
@@ -84,6 +105,8 @@ export function sanitizeHero(raw) {
     style: pickIn(r.style, ["masculine", "feminine"], d.style),
     build: pickIn(r.build, BUILD_IDS, d.build),
     heightScale: intIn(r.heightScale, 1, 5, d.heightScale),
+    beard: pickIn(r.beard, BEARD_IDS, d.beard),
+    headwear: pickIn(r.headwear, HEADWEAR_IDS, d.headwear),
   };
 }
 
@@ -384,6 +407,11 @@ function outfitFor(cfg) {
       shirt: "#dce0e8", pants: "#1c1e26", boots: "#18171c", belt: "#2c2a32",
       trim: "#b89a52", kneeBoots: false, longCoat: "#21232d",
     });
+    if (a === "denim") Object.assign(base, {
+      jacket: "#9dbad6", jacketD: "#7a9cbd", jacketL: "#bcd2e6",
+      shirt: "#2b3766", pants: "#4d6f96", boots: "#5a3a24", belt: "#4a3222",
+      trim: "#c8a258", kneeBoots: false,
+    });
     if (a === "paladin") Object.assign(base, {
       jacket: tunic, jacketD: dark(tunic, 0.28), jacketL: light(tunic, 0.22),
       pants: tunic, boots: "#9f2828", belt: "#d9a932", trim: "#e6bd4e",
@@ -397,23 +425,25 @@ function outfitFor(cfg) {
  * 112x168 pixel character, ~7 heads tall. view = "front" | "back".
  * frame = 0 standing, 1 or 2 alternating walking steps.
  */
-export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null, colors = null, dir = "overhead", dirSign = 1 } = {}) {
+export function renderCharacter(config, { view = "front", frame = 0, mood = 0, canvas = null, pose = null, time = 0, weapon = null, element = null, colors = null, dir = "overhead", dirSign = 1, detail = 1 } = {}) {
   const hero = isHeroConfig(config);
   const cfg = { ...DEFAULT_HERO, ...(config || {}), _isHero: hero };
   if (!hero) cfg.armor = null;
-  return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir, dirSign });
+  return renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir, dirSign, detail });
 }
 
-function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir = "overhead", dirSign = 1 }) {
+function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, element, colors, dir = "overhead", dirSign = 1, detail = 1 }) {
   const c = canvas || document.createElement("canvas");
-  c.width = CHAR_W;
-  c.height = CHAR_H;
+  // detail > 1 renders the same art onto a larger canvas (used for close-up portraits).
+  const D = Math.max(1, Math.min(4, Number(detail) || 1));
+  c.width = CHAR_W * D;
+  c.height = CHAR_H * D;
   const ctx = c.getContext("2d");
   ctx.clearRect(0, 0, CHAR_W, CHAR_H);
   const L = layout(cfg);
   const O = outfitFor(cfg);
   const poseName = pose || (frame === 1 ? "walk1" : frame === 2 ? "walk3" : "idle");
-  const SS = 3;
+  const SS = 3 * D;
   const hi = document.createElement("canvas");
   hi.width = CHAR_W * SS;
   hi.height = CHAR_H * SS;
@@ -433,13 +463,13 @@ function renderPainted(cfg, { view, frame, mood, canvas, pose, time, weapon, ele
     // Subtle warm matte hero rim-light (upper-left) + crisp outer ink pop so the PC stands out from NPCs
     ctx.save();
     ctx.globalAlpha = 0.42;
-    ctx.drawImage(hi, -1.1, -0.9, CHAR_W, CHAR_H);
+    ctx.drawImage(hi, -1.1 * D, -0.9 * D, CHAR_W * D, CHAR_H * D);
     ctx.globalCompositeOperation = "source-in";
     ctx.fillStyle = "#fff1cc";
-    ctx.fillRect(0, 0, CHAR_W, CHAR_H);
+    ctx.fillRect(0, 0, CHAR_W * D, CHAR_H * D);
     ctx.restore();
   }
-  ctx.drawImage(hi, 0, 0, CHAR_W, CHAR_H);
+  ctx.drawImage(hi, 0, 0, CHAR_W * D, CHAR_H * D);
   return c;
 }
 
