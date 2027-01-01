@@ -114,13 +114,25 @@
     ];
   }
 
+  function getHeroPortrait(p, team, opts = {}) {
+    if (global.BattlePortraits && global.BattlePortraits.renderComicPortraitDataURL) {
+      return global.BattlePortraits.renderComicPortraitDataURL(p, team, opts);
+    }
+    return renderPixelPortrait((p.id || p.name), team ? team.primary : '#D4AF37', team ? team.secondary : '#1E293B', !!opts.isCoach, !!opts.isHof);
+  }
+  function splitName(full) {
+    const parts = String(full || 'Hero').trim().split(/\s+/);
+    const last = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    const first = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';
+    return { first, last };
+  }
   function renderCardTileHTML(p, team, opts = {}) {
     const isHof = !!opts.isHof;
     const isCoach = !!opts.isCoach;
     const rarity = getRarity(p.ovr || 80, isHof);
     const primary = team ? team.primary : '#D4AF37';
     const secondary = team ? team.secondary : '#1E293B';
-    const portrait = renderPixelPortrait((p.id || p.name), primary, secondary, isCoach, isHof);
+    const portrait = getHeroPortrait(p, team, { isCoach, isHof });
     const kickerTag = p.kicker ? '<span class="tc-kicker-dot" title="Kicker Specialist">⚡K</span>' : '';
     const statusBadge = p.suspended > 0
       ? '<span class="tc-stamp susp">SUSP ' + p.suspended + 'G</span>'
@@ -150,7 +162,7 @@
     const rarity = getRarity(p.ovr || 80, isHof);
     const primary = team ? team.primary : '#D4AF37';
     const secondary = team ? team.secondary : '#1E293B';
-    const portrait = renderPixelPortrait((p.id || p.name), primary, secondary, isCoach, isHof);
+    const portrait = getHeroPortrait(p, team, { isCoach, isHof });
     const statsRows = isHof
       ? Object.entries(p.stats || {}).map(([k, v]) => [k.toUpperCase(), '-', v])
       : isCoach
@@ -185,7 +197,15 @@
               <div class="tc-jersey-num">${p.num !== undefined ? '#' + p.num : (isCoach ? 'HC' : 'HOF')}</div>
               ${p.suspended > 0 ? '<div class="tc-banner susp">SUSPENDED ' + p.suspended + 'G</div>' : ''}
             </div>
-            <div class="tc-player-title">${p.name}</div>
+            ${(() => {
+              const nm = splitName(p.name);
+              const accCol = (team && team.accent) || rarity.color || '#FACC15';
+              return '<div class="tc-splash-banner" style="--tc-acc:' + accCol + '">'
+                + (nm.first ? '<div class="tc-splash-first">' + nm.first.toUpperCase() + '</div>' : '')
+                + '<div class="tc-splash-last">' + nm.last.toUpperCase() + '</div>'
+                + '<div class="tc-splash-sub">' + (p.num !== undefined ? '#' + p.num + ' · ' : '') + posFull.toUpperCase() + '</div>'
+                + '</div>';
+            })()}
             <div class="tc-meta-row">
               <span>${p.hometown || 'ICBL'}</span>
               <span>${isHof ? p.era : isCoach ? ('Age ' + (p.age || 46)) : ('Age ' + p.age + ' · Yr ' + (p.exp || 1))}</span>

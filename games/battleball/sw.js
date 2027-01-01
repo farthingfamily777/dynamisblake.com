@@ -1,5 +1,5 @@
 // BEGIN GENERATED BATTLEBALL ART
-const CACHE_NAME = 'icbl-battleball-v4-3d-tactics';
+const CACHE_NAME = 'icbl-battleball-v5-comic-cel';
 const ART_ASSETS = [
   "./assets/teams/HAM/card-amos-kettering.png",
   "./assets/teams/HAM/card-dutch-rourke.png",
@@ -138,7 +138,7 @@ const ART_ASSETS = [
 // END GENERATED BATTLEBALL ART
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
-  './data/league.js', './data/stadiums.js', './data/powers.js', './vendor/three.min.js', './data/stadiums.js', './js/audio.js', './js/cards.js',
+  './data/league.js', './data/stadiums.js', './data/powers.js', './vendor/three.min.js', './data/stadiums.js', './js/audio.js', './js/portraits.js', './js/cards.js',
   './js/assets-manifest.js', './js/art.js',
   './js/sim.js', './js/tactics.js', './js/scene3d.js', './js/canvas.js', './js/app.js',
   ...ART_ASSETS

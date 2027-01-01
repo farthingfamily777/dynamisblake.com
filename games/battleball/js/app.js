@@ -15,6 +15,10 @@
   const S3D = window.BattleScene3D;
   const BP = window.BattlePowers;
   let rendererMode = (S3D && S3D.checkWebGL()) ? '3d' : '2d';
+  const SPLASH_KEY = 'icbl_intro_splash';
+  let introSplashEnabled = (localStorage.getItem(SPLASH_KEY) !== 'off');
+  let lastShownSplashId = 0;
+  let splashTimer = null;
 
   function crownArt(compact = false) {
     return Art.leagueImage('trophy', compact ? 'trophy-small' : 'trophy-art', 'Anvil Crown');
@@ -171,6 +175,20 @@
 
     return `
       <div class="tac-roll-banner" id="tac-roll-banner">${rollTxt}</div>
+      ${sel ? (() => {
+        const selTm = match.teams[sel.teamSlot];
+        const port = (window.BattlePortraits && window.BattlePortraits.renderComicPortraitDataURL)
+          ? window.BattlePortraits.renderComicPortraitDataURL(sel.player, selTm, {})
+          : '';
+        const sObj = sel.player.surge && BP ? BP.getPower(sel.player.surge) : null;
+        return '<div class="sel-hero-card" style="--sh-pri:' + (selTm ? selTm.primary : '#1D4ED8') + ';--sh-acc:' + (selTm ? selTm.accent : '#FACC15') + '" onclick="window.ICBL.openCard(\'' + sel.id + '\',\'player\')">'
+          + '<img class="sel-hero-img" src="' + port + '" alt="' + sel.player.name + '" />'
+          + '<div class="sel-hero-info">'
+          + '<div class="sel-hero-name">' + sel.player.name + ' <span class="sel-hero-num">#' + sel.player.num + ' ' + sel.pos + '</span></div>'
+          + '<div class="sel-hero-stats">MP <b>' + sel.mp + '/' + sel.maxMp + '</b> · AP <b>' + sel.ap + '/' + sel.maxAp + '</b> · HP <b>' + sel.hp + '/' + sel.maxHp + '</b> · AC <b>' + sel.ac + '</b></div>'
+          + (sObj ? '<div class="sel-hero-pwr">' + (sel.surgeTurns > 0 ? '⚡ ACTIVE: ' : '⚡ ') + sObj.name + '</div>' : '')
+          + '</div></div>';
+      })() : ''}
       ${myUnits.length ? `
         <div class="tac-squad-bar">
           ${myUnits.map(u => {
@@ -235,8 +253,50 @@
     }
   }
 
+  function dismissPlayerSplash() {
+    const el = document.getElementById('player-intro-splash');
+    if (el) el.remove();
+    if (splashTimer) { clearTimeout(splashTimer); splashTimer = null; }
+  }
+
+  function showPlayerIntroSplash(piece, team, tag) {
+    if (!introSplashEnabled || !piece || !piece.player || !team) return;
+    dismissPlayerSplash();
+    const pl = piece.player;
+    const parts = String(pl.name || 'HERO').trim().split(/\s+/);
+    const last = parts.length > 1 ? parts[parts.length - 1] : parts[0];
+    const first = parts.length > 1 ? parts.slice(0, -1).join(' ') : '';
+    const portrait = (window.BattlePortraits && window.BattlePortraits.renderComicPortraitDataURL)
+      ? window.BattlePortraits.renderComicPortraitDataURL(pl, team, {})
+      : '';
+    const div = document.createElement('div');
+    div.id = 'player-intro-splash';
+    div.className = 'intro-splash-overlay';
+    div.style.setProperty('--sp-pri', team.primary || '#1D4ED8');
+    div.style.setProperty('--sp-sec', team.secondary || '#0F172A');
+    div.style.setProperty('--sp-acc', team.accent || '#FACC15');
+    div.onclick = dismissPlayerSplash;
+    div.innerHTML = '<div class="intro-splash-card">'
+      + '<div class="intro-splash-tag">' + (tag || '🚨 PLAYER INTRO') + '</div>'
+      + '<div class="intro-splash-body">'
+      + '<img class="intro-splash-img" src="' + portrait + '" alt="' + pl.name + '" />'
+      + '<div class="intro-splash-text">'
+      + '<div class="intro-splash-team">' + team.city.toUpperCase() + ' ' + team.name.toUpperCase() + '</div>'
+      + (first ? '<div class="intro-splash-first">' + first.toUpperCase() + '</div>' : '')
+      + '<div class="intro-splash-last">' + last.toUpperCase() + '</div>'
+      + '<div class="intro-splash-meta">#' + pl.num + ' · ' + piece.pos + ' · OVR ' + pl.ovr + '</div>'
+      + '</div></div>'
+      + '<div class="intro-splash-hint">Tap to dismiss</div></div>';
+    document.body.appendChild(div);
+    splashTimer = setTimeout(dismissPlayerSplash, 1600);
+  }
+
   function updateLiveArenaDOM() {
     if (!activeMatch) return;
+    if (activeMatch.lastSplash && activeMatch.lastSplash.id !== lastShownSplashId) {
+      lastShownSplashId = activeMatch.lastSplash.id;
+      showPlayerIntroSplash(activeMatch.lastSplash.piece, activeMatch.lastSplash.team, activeMatch.lastSplash.tag);
+    }
     if (rendererMode === '3d' && S3D && S3D.checkWebGL()) {
       const stage = document.getElementById('arena-stage');
       if (stage) S3D.mount(stage, activeMatch);
@@ -891,6 +951,7 @@
       <div class="card">
         <div class="card-title">⚙️ FRANCHISE SETTINGS &amp; SAVE</div>
         <div class="btn-row">
+          <button class="btn btn-sm" onclick="window.ICBL.toggleIntroSplash()">${introSplashEnabled ? "🎬 Intro Splash: ON" : "🎬 Intro Splash: OFF"}</button>
           <button class="btn btn-sm" onclick="window.ICBL.exportSave()">💾 Export Save JSON</button>
           <button class="btn btn-sm btn-red" onclick="window.ICBL.resetFranchise()">🔄 New Franchise (Pick Team)</button>
         </div>
@@ -995,6 +1056,16 @@
         saveGame();
         render();
       }
+    },
+    toggleIntroSplash() {
+      introSplashEnabled = !introSplashEnabled;
+      localStorage.setItem(SPLASH_KEY, introSplashEnabled ? 'on' : 'off');
+      render();
+    },
+    triggerDemoSplash() {
+      if (!activeMatch || !activeMatch.pieces.length) return;
+      const pc = activeMatch.pieces.find(p => p.id === activeMatch.selectedId) || activeMatch.pieces[0];
+      showPlayerIntroSplash(pc, activeMatch.teams[pc.teamSlot], '🚨 GOAL! NAT 20 CRIT!');
     },
     toggleAutoPlay() {
       if (!activeMatch) return;

@@ -78,6 +78,7 @@
     }
 
     const sign = bonus >= 0 ? '+' + bonus : String(bonus);
+    if (crit && pc && match.teams[pc.teamSlot]) { match.lastSplash = { id: ++match.splashSeq, piece: pc, team: match.teams[pc.teamSlot], tag: '🎲 NAT 20 CRIT!' }; }
     const shortStr = '🎲 ' + nat + sign + '=' + total + (crit ? ' CRIT!' : fumble ? ' FUMBLE!' : (success ? ' HIT!' : ' MISS'));
     return { nat, bonus, total, dc, crit, fumble, success, shortStr, label };
   }
@@ -226,6 +227,8 @@
     match.actionMode = 'move'; // 'move' | 'jetpack' | 'blade' | 'tackle' | 'scoop' | 'throw'
     match.autoPlay = false;
     match.lastRoll = null;
+    match.lastSplash = null;
+    match.splashSeq = 0;
     match.pieces = spawnTacticalPieces(match, !!match.isCrownClash);
     match.balls = [
       { id: 'gold1', x: 7, y: 7, holderId: null },
@@ -719,6 +722,7 @@
       if (goalie && defTm.playerStats[goalie.id]) defTm.playerStats[goalie.id].ga++;
       addLog(match, '🚨🟡 GOAL! ' + pc.player.name + ' (' + attTm.abbr + ') rifles a Gold Ball into ' + defTm.abbr + '\'s net: ' + r.shortStr + ' vs DC ' + goalieDc + '!', 'goal');
       pushEffect(match, { type: 'goal', x: t.goal.x, y: t.goal.y, text: r.crit ? '🚨 CRIT GOAL!' : '🚨 GOAL! 🟡' });
+      match.lastSplash = { id: ++match.splashSeq, piece: pc, team: attTm, tag: r.crit ? '🚨 CRIT GOAL!' : '🚨 GOAL!' };
       respawnBallCenter(match, ball);
     } else {
       defTm.saves = (defTm.saves || 0) + 1;

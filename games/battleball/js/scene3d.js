@@ -69,25 +69,58 @@
     };
   }
 
+  let toonGradient = null;
+  let outlineMat = null;
+  const toonMatCache = new Map();
+
+  function getToonGradient() {
+    if (toonGradient) return toonGradient;
+    const T = global.THREE;
+    const data = new Uint8Array([95, 95, 95, 255, 180, 180, 180, 255, 255, 255, 255, 255]);
+    toonGradient = new T.DataTexture(data, 3, 1, T.RGBAFormat);
+    toonGradient.minFilter = T.NearestFilter;
+    toonGradient.magFilter = T.NearestFilter;
+    toonGradient.needsUpdate = true;
+    return toonGradient;
+  }
+
+  function getToonMat(colorHex) {
+    const key = String(colorHex || '#1D4ED8');
+    if (toonMatCache.has(key)) return toonMatCache.get(key);
+    const mat = new global.THREE.MeshToonMaterial({ color: key, gradientMap: getToonGradient() });
+    toonMatCache.set(key, mat);
+    return mat;
+  }
+
+  function getOutlineMat() {
+    if (!outlineMat) {
+      outlineMat = new global.THREE.MeshBasicMaterial({ color: 0x090D16, side: global.THREE.BackSide });
+    }
+    return outlineMat;
+  }
+
   function initSharedGeos() {
     if (sharedGeos) return;
     const T = global.THREE;
     sharedGeos = {
-      shadow: new T.CircleGeometry(0.42, 12),
-      leg: new T.BoxGeometry(0.18, 0.42, 0.2),
-      torso: new T.BoxGeometry(0.56, 0.54, 0.34),
-      pauldron: new T.BoxGeometry(0.22, 0.22, 0.32),
-      helmet: new T.BoxGeometry(0.36, 0.34, 0.36),
-      visor: new T.BoxGeometry(0.32, 0.12, 0.08),
-      jetpack: new T.BoxGeometry(0.34, 0.36, 0.18),
-      thruster: new T.CylinderGeometry(0.06, 0.09, 0.16, 6),
-      flame: new T.ConeGeometry(0.08, 0.35, 6),
-      cestaStick: new T.BoxGeometry(0.08, 0.62, 0.14),
-      cestaBlade: new T.BoxGeometry(0.05, 0.42, 0.16),
-      ring: new T.RingGeometry(0.40, 0.50, 18),
-      ball: new T.SphereGeometry(0.24, 14, 10),
-      ballHalo: new T.RingGeometry(0.25, 0.38, 14),
-      particle: new T.BoxGeometry(0.10, 0.10, 0.10),
+      shadow: new T.CircleGeometry(0.44, 16),
+      limb: new T.CapsuleGeometry(0.082, 0.22, 4, 10),
+      arm: new T.CapsuleGeometry(0.068, 0.20, 4, 10),
+      torso: new T.CylinderGeometry(0.28, 0.20, 0.54, 12),
+      chestPlate: new T.PlaneGeometry(0.34, 0.34),
+      pauldron: new T.SphereGeometry(0.165, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.65),
+      helmet: new T.SphereGeometry(0.205, 14, 12),
+      chinGuard: new T.CylinderGeometry(0.16, 0.13, 0.12, 10),
+      visor: new T.CylinderGeometry(0.212, 0.202, 0.115, 14, 1, true, -Math.PI * 0.38, Math.PI * 0.76),
+      jetpack: new T.CapsuleGeometry(0.115, 0.18, 4, 10),
+      thruster: new T.CylinderGeometry(0.055, 0.085, 0.15, 8),
+      flame: new T.ConeGeometry(0.085, 0.38, 8),
+      cestaArc: new T.TorusGeometry(0.20, 0.036, 6, 12, Math.PI * 0.78),
+      cestaBlade: new T.BoxGeometry(0.04, 0.36, 0.11),
+      ring: new T.RingGeometry(0.42, 0.52, 22),
+      ball: new T.SphereGeometry(0.24, 16, 12),
+      ballHalo: new T.RingGeometry(0.25, 0.38, 16),
+      particle: new T.SphereGeometry(0.065, 6, 6),
       tileHL: new T.PlaneGeometry(0.92, 0.92)
     };
   }
@@ -482,20 +515,39 @@
     }
   }
 
-  // ==================== HALO / STORMTROOPER ARMORED PLAYER MODEL ====================
+  // ==================== SMOOTH CEL-SHADED HALO/STORMTROOPER PLAYER MODEL ====================
+  function addInkedMesh(parent, geo, mat, scaleOut) {
+    const T = global.THREE;
+    const mesh = new T.Mesh(geo, mat);
+    parent.add(mesh);
+    if (scaleOut) {
+      const out = new T.Mesh(geo, getOutlineMat());
+      out.scale.setScalar(scaleOut);
+      mesh.add(out);
+    }
+    return mesh;
+  }
+
   function createPlayerModel(pc, tm) {
     const T = global.THREE;
     initSharedGeos();
     const g = new T.Group();
     const isGoalie = pc.pos === 'G';
 
-    const priMat = new T.MeshLambertMaterial({ color: tm.primary || '#1D4ED8' });
-    const secMat = new T.MeshLambertMaterial({ color: tm.secondary || '#E2E8F0' });
-    const darkMat = new T.MeshLambertMaterial({ color: 0x18181B });
-    const visorMat = new T.MeshBasicMaterial({ color: tm.isUser ? 0x38BDF8 : 0xFACC15 });
-    const bladeMat = new T.MeshStandardMaterial({ color: 0xE2E8F0, metalness: 0.85, roughness: 0.2 });
+    const priMat = getToonMat(tm.primary || '#1D4ED8');
+    const secMat = getToonMat(tm.secondary || '#E2E8F0');
+    const accMat = getToonMat(tm.accent || '#FACC15');
+    const darkMat = getToonMat('#18181B');
+    const visorMat = new T.MeshStandardMaterial({
+      color: tm.isUser ? 0x38BDF8 : 0xFACC15,
+      emissive: tm.isUser ? 0x0284C7 : 0xB45309,
+      emissiveIntensity: 0.45,
+      metalness: 0.88,
+      roughness: 0.14
+    });
+    const bladeMat = new T.MeshStandardMaterial({ color: 0xF1F5F9, metalness: 0.9, roughness: 0.18 });
 
-    // Ground shadow
+    // Ground contact shadow
     const sh = new T.Mesh(sharedGeos.shadow, new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02;
     g.add(sh);
@@ -509,57 +561,75 @@
     surgeRing.rotation.x = -Math.PI / 2; surgeRing.position.y = 0.06; surgeRing.scale.set(1.22, 1.22, 1); surgeRing.visible = false;
     g.add(surgeRing);
 
-    // Body pivot (for run bob, slash lunge, and KO fall!)
     const body = new T.Group();
     g.add(body);
 
-    // Armored Legs
-    const legL = new T.Mesh(sharedGeos.leg, secMat); legL.position.set(-0.14, 0.22, 0);
-    const legR = new T.Mesh(sharedGeos.leg, secMat); legR.position.set(0.14, 0.22, 0);
-    body.add(legL, legR);
+    // Articulated Left & Right Armored Legs (CapsuleGeometry!)
+    const legLPivot = new T.Group(); legLPivot.position.set(-0.13, 0.42, 0);
+    const legL = addInkedMesh(legLPivot, sharedGeos.limb, secMat, 1.09); legL.position.y = -0.20;
+    const legRPivot = new T.Group(); legRPivot.position.set(0.13, 0.42, 0);
+    const legR = addInkedMesh(legRPivot, sharedGeos.limb, secMat, 1.09); legR.position.y = -0.20;
+    body.add(legLPivot, legRPivot);
 
-    // Armored Torso with big jersey number CanvasTexture on front & back!
+    // Sculpted Tapered Armored Torso (CylinderGeometry + Ink Outline)
+    const torso = addInkedMesh(body, sharedGeos.torso, priMat, 1.07);
+    torso.position.y = 0.70;
+    if (isGoalie) torso.scale.set(1.16, 1.06, 1.12);
+
+    // Crisp Readable Jersey Numbers on BOTH Chest & Back!
     const numStr = String(pc.player && pc.player.num !== undefined ? pc.player.num : 0);
     const jTex = getJerseyTexture(tm.primary, tm.accent || tm.secondary, numStr);
-    const jMat = new T.MeshLambertMaterial({ map: jTex });
-    const torsoMats = [priMat, priMat, priMat, priMat, jMat, jMat];
-    const torso = new T.Mesh(sharedGeos.torso, torsoMats);
-    torso.position.y = 0.68;
-    if (isGoalie) torso.scale.set(1.16, 1.08, 1.12);
-    body.add(torso);
+    const jMat = new T.MeshBasicMaterial({ map: jTex });
+    const frontNum = new T.Mesh(sharedGeos.chestPlate, jMat);
+    frontNum.position.set(0, 0.71, 0.255);
+    const backNum = new T.Mesh(sharedGeos.chestPlate, jMat);
+    backNum.position.set(0, 0.71, -0.255);
+    backNum.rotation.y = Math.PI;
+    body.add(frontNum, backNum);
 
-    // Halo/Stormtrooper Shoulder Pauldrons
-    const pL = new T.Mesh(sharedGeos.pauldron, secMat); pL.position.set(-0.36, 0.84, 0);
-    const pR = new T.Mesh(sharedGeos.pauldron, secMat); pR.position.set(0.36, 0.84, 0);
-    body.add(pL, pR);
+    // Shaped Dome Shoulder Pauldrons
+    const pL = addInkedMesh(body, sharedGeos.pauldron, isGoalie ? accMat : secMat, 1.08);
+    pL.position.set(-0.31, 0.88, 0); pL.rotation.z = 0.35;
+    const pR = addInkedMesh(body, sharedGeos.pauldron, isGoalie ? accMat : secMat, 1.08);
+    pR.position.set(0.31, 0.88, 0); pR.rotation.z = -0.35;
 
-    // Futuristic Helmet + Glowing Visor
-    const helm = new T.Mesh(sharedGeos.helmet, isGoalie ? secMat : priMat);
-    helm.position.y = 1.14;
-    const visor = new T.Mesh(sharedGeos.visor, visorMat);
-    visor.position.set(0, 1.15, 0.17);
-    body.add(helm, visor);
+    // Articulated Left & Right Arms
+    const armLPivot = new T.Group(); armLPivot.position.set(-0.33, 0.84, 0);
+    const armL = addInkedMesh(armLPivot, sharedGeos.arm, darkMat, 1.08); armL.position.y = -0.18;
+    const armRPivot = new T.Group(); armRPivot.position.set(0.33, 0.84, 0);
+    const armR = addInkedMesh(armRPivot, sharedGeos.arm, darkMat, 1.08); armR.position.y = -0.18;
 
-    // Twin-Thruster Jetpack on Back
-    const jp = new T.Mesh(sharedGeos.jetpack, darkMat); jp.position.set(0, 0.74, -0.24);
-    const thL = new T.Mesh(sharedGeos.thruster, secMat); thL.position.set(-0.1, 0.56, -0.26);
-    const thR = new T.Mesh(sharedGeos.thruster, secMat); thR.position.set(0.1, 0.56, -0.26);
-    const flameMat = new T.MeshBasicMaterial({ color: 0xFB923C });
-    const flL = new T.Mesh(sharedGeos.flame, flameMat); flL.rotation.x = Math.PI; flL.position.set(-0.1, 0.32, -0.26); flL.visible = false;
-    const flR = new T.Mesh(sharedGeos.flame, flameMat); flR.rotation.x = Math.PI; flR.position.set(0.1, 0.32, -0.26); flR.visible = false;
-    body.add(jp, thL, thR, flL, flR);
-
-    // Bladed Jai Alai Cesta Scoop Stick in Right Hand
+    // Curved Bladed Jai Alai Cesta Scoop Stick attached to Right Arm!
     const cesta = new T.Group();
-    const stick = new T.Mesh(sharedGeos.cestaStick, priMat);
+    const arc = addInkedMesh(cesta, sharedGeos.cestaArc, priMat, 1.08);
+    arc.rotation.y = Math.PI / 2;
     const blade = new T.Mesh(sharedGeos.cestaBlade, bladeMat);
-    blade.position.set(0.06, 0.12, 0.08);
-    cesta.add(stick, blade);
-    cesta.position.set(0.42, 0.68, 0.24);
-    cesta.rotation.x = 0.55;
-    body.add(cesta);
+    blade.position.set(0.05, 0.08, 0.18);
+    cesta.add(blade);
+    cesta.position.set(0.04, -0.28, 0.18);
+    cesta.rotation.x = 0.45;
+    armRPivot.add(cesta);
+    body.add(armLPivot, armRPivot);
 
-    // Face opponent center initially
+    // Rounded Halo/Stormtrooper Helmet + Chin Guard + Glossy Curved Visor!
+    const helm = addInkedMesh(body, sharedGeos.helmet, isGoalie ? secMat : priMat, 1.08);
+    helm.position.y = 1.15;
+    const chin = new T.Mesh(sharedGeos.chinGuard, darkMat);
+    chin.position.set(0, 1.02, 0.04);
+    const visor = new T.Mesh(sharedGeos.visor, visorMat);
+    visor.position.set(0, 1.15, 0.01);
+    body.add(chin, visor);
+
+    // Rounded Twin-Thruster Jetpack on Back
+    const jp = addInkedMesh(body, sharedGeos.jetpack, darkMat, 1.07);
+    jp.position.set(0, 0.74, -0.30);
+    const thL = new T.Mesh(sharedGeos.thruster, secMat); thL.position.set(-0.09, 0.56, -0.31);
+    const thR = new T.Mesh(sharedGeos.thruster, secMat); thR.position.set(0.09, 0.56, -0.31);
+    const flameMat = new T.MeshBasicMaterial({ color: 0xFB923C });
+    const flL = new T.Mesh(sharedGeos.flame, flameMat); flL.rotation.x = Math.PI; flL.position.set(-0.09, 0.30, -0.31); flL.visible = false;
+    const flR = new T.Mesh(sharedGeos.flame, flameMat); flR.rotation.x = Math.PI; flR.position.set(0.09, 0.30, -0.31); flR.visible = false;
+    body.add(thL, thR, flL, flR);
+
     const wp = tileToWorld(pc.x, pc.y);
     g.position.set(wp.x, 0, wp.z);
     g.lookAt(0, 0, 0);
@@ -567,11 +637,16 @@
     return {
       group: g,
       body,
+      legLPivot,
+      legRPivot,
+      armLPivot,
+      armRPivot,
       selRing,
       surgeRing,
       flames: [flL, flR],
       visualPos: new T.Vector3(wp.x, 0, wp.z),
       targetPos: new T.Vector3(wp.x, 0, wp.z),
+      phase: (pc.teamSlot * 1.3 + (pc.player.num || 0) * 0.37) % 6.28,
       jumpTimer: 0,
       slashTimer: 0
     };
@@ -907,22 +982,45 @@
       camera.lookAt(camLookTarget);
     }
 
-    // Animate player positions, run bob & jetpack arcs
+    // Animate smooth run cycle, facing direction, subtle idle bob & jetpack knight-jump flames
     for (const [, entry] of pieceMeshes.entries()) {
-      const distSq = entry.visualPos.distanceToSquared(entry.targetPos);
-      if (distSq > 0.0004) {
-        entry.visualPos.lerp(entry.targetPos, Math.min(1, dt * 11));
+      const dx = entry.targetPos.x - entry.visualPos.x;
+      const dz = entry.targetPos.z - entry.visualPos.z;
+      const distSq = dx * dx + dz * dz;
+      const moving = distSq > 0.0015;
+      if (distSq > 0.0003) {
+        entry.visualPos.lerp(entry.targetPos, Math.min(1, dt * 8.5));
         entry.group.position.x = entry.visualPos.x;
         entry.group.position.z = entry.visualPos.z;
+        if (moving) {
+          const targetYaw = Math.atan2(dx, dz);
+          entry.group.rotation.y = targetYaw;
+        }
       }
       if (entry.jumpTimer > 0) {
         entry.jumpTimer = Math.max(0, entry.jumpTimer - dt);
-        const arc = Math.sin((entry.jumpTimer / 0.65) * Math.PI) * 2.4;
+        const arc = Math.sin((entry.jumpTimer / 0.65) * Math.PI) * 2.6;
         entry.body.position.y = arc;
-        entry.flames.forEach(f => { f.visible = true; f.scale.y = 0.8 + Math.random() * 0.6; });
+        entry.body.rotation.x = 0.22;
+        entry.flames.forEach(f => { f.visible = true; f.scale.y = 0.85 + Math.random() * 0.65; });
       } else if (entry.group.visible) {
-        entry.body.position.y = distSq > 0.01 ? Math.abs(Math.sin(now * 0.018)) * 0.16 : 0;
+        entry.body.rotation.x = 0;
         entry.flames.forEach(f => { f.visible = false; });
+        if (moving) {
+          const stride = Math.sin(now * 0.022 + entry.phase);
+          entry.body.position.y = Math.abs(stride) * 0.14;
+          entry.legLPivot.rotation.x = stride * 0.72;
+          entry.legRPivot.rotation.x = -stride * 0.72;
+          entry.armLPivot.rotation.x = -stride * 0.55;
+          entry.armRPivot.rotation.x = stride * 0.45;
+        } else {
+          const idle = Math.sin(now * 0.004 + entry.phase);
+          entry.body.position.y = idle * 0.032;
+          entry.legLPivot.rotation.x = 0;
+          entry.legRPivot.rotation.x = 0;
+          entry.armLPivot.rotation.x = idle * 0.08;
+          entry.armRPivot.rotation.x = -0.15 + idle * 0.06;
+        }
       }
     }
 

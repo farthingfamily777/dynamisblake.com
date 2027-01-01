@@ -358,3 +358,95 @@ table.tbl tr.me { background: rgba(242,201,76,0.12); font-weight: 700; }
 }
 .rules-modal h3 { color: #FDE047; margin: 10px 0 4px; font-size: 14px; }
 .rules-modal ul { margin: 4px 0 8px 16px; padding: 0; }
+
+/* ==================== BATTLEBALL v4 COMIC PORTRAITS & PLAYER INTRO SPLASH ==================== */
+.comic-portrait-img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  image-rendering: auto !important;
+}
+.tc-splash-banner {
+  text-align: center; margin: 4px 0 3px; line-height: 1.05;
+  transform: skewX(-6deg);
+}
+.tc-splash-first {
+  font-size: 10px; font-weight: 800; letter-spacing: 1.5px; color: #E2E8F0;
+}
+.tc-splash-last {
+  font-family: Impact, 'Arial Black', sans-serif;
+  font-size: 26px; font-weight: 900; font-style: italic;
+  color: var(--tc-acc, #FACC15);
+  text-shadow: 2px 2px 0 #090D16, -1px -1px 0 #090D16, 0 3px 8px rgba(0,0,0,0.75);
+  letter-spacing: 0.5px;
+}
+.tc-splash-sub {
+  font-size: 11px; font-weight: 900; color: #FFFFFF; letter-spacing: 1px;
+  margin-top: 2px;
+}
+.sel-hero-card {
+  display: flex; align-items: center; gap: 10px; margin-top: 6px;
+  padding: 6px 8px; border-radius: 10px; cursor: pointer;
+  background: linear-gradient(120deg, #0F172A 55%, var(--sh-pri, #1D4ED8) 140%);
+  border: 2px solid var(--sh-acc, #38BDF8);
+}
+.sel-hero-img {
+  width: 54px; height: 54px; border-radius: 8px; object-fit: cover;
+  border: 2px solid #090D16; flex-shrink: 0;
+}
+.sel-hero-info { flex: 1; min-width: 0; }
+.sel-hero-name {
+  font-weight: 900; font-size: 13px; color: #FFFFFF;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sel-hero-num { color: var(--sh-acc, #FACC15); font-family: monospace; margin-left: 4px; }
+.sel-hero-stats { font-family: monospace; font-size: 11px; color: #CBD5E1; margin-top: 2px; }
+.sel-hero-stats b { color: #FDE047; }
+.sel-hero-pwr { font-size: 10px; font-weight: 800; color: #38BDF8; margin-top: 2px; }
+
+.intro-splash-overlay {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(5, 8, 18, 0.78);
+  display: flex; align-items: center; justify-content: center;
+  padding: 16px; cursor: pointer;
+  animation: splashPop 0.22s ease-out;
+}
+@keyframes splashPop {
+  from { opacity: 0; transform: scale(1.06); }
+  to { opacity: 1; transform: scale(1); }
+}
+.intro-splash-card {
+  width: 100%; max-width: 356px; border-radius: 14px; overflow: hidden;
+  border: 3px solid var(--sp-acc, #FACC15);
+  background: linear-gradient(125deg, var(--sp-sec, #0F172A) 0%, var(--sp-pri, #1D4ED8) 65%, #090D16 100%);
+  box-shadow: 0 16px 40px rgba(0,0,0,0.8);
+}
+.intro-splash-tag {
+  background: #090D16; color: var(--sp-acc, #FACC15);
+  font-family: Impact, 'Arial Black', sans-serif; font-style: italic;
+  font-size: 18px; letter-spacing: 1.5px; text-align: center; padding: 6px 10px;
+  border-bottom: 2px solid var(--sp-acc, #FACC15);
+}
+.intro-splash-body {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+}
+.intro-splash-img {
+  width: 118px; height: 118px; border-radius: 10px;
+  border: 3px solid #090D16; flex-shrink: 0;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.65);
+}
+.intro-splash-text { flex: 1; min-width: 0; transform: skewX(-6deg); }
+.intro-splash-team { font-size: 10px; font-weight: 900; color: #E2E8F0; letter-spacing: 1px; }
+.intro-splash-first { font-size: 13px; font-weight: 800; color: #FFFFFF; margin-top: 2px; }
+.intro-splash-last {
+  font-family: Impact, 'Arial Black', sans-serif; font-style: italic;
+  font-size: 32px; font-weight: 900; line-height: 1.0;
+  color: var(--sp-acc, #FACC15);
+  text-shadow: 3px 3px 0 #090D16, -1px -1px 0 #090D16;
+}
+.intro-splash-meta {
+  display: inline-block; margin-top: 6px; padding: 3px 8px; border-radius: 6px;
+  background: #090D16; color: #FFFFFF; font-family: monospace; font-size: 12px; font-weight: 900;
+}
+.intro-splash-hint {
+  text-align: center; font-size: 10px; color: rgba(255,255,255,0.7);
+  padding: 0 0 6px;
+}
