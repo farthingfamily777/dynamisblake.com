@@ -10,6 +10,28 @@
   const Cards = window.Cards;
   const FC = window.FieldCanvas;
   const SFX = window.SFX;
+  const Art = window.BattleArt;
+
+  function crownArt(compact = false) {
+    return Art.leagueImage('trophy', compact ? 'trophy-small' : 'trophy-art', 'Anvil Crown');
+  }
+  function championBanner() {
+    const po = state && state.playoffs;
+    const champ = po && po.champion ? getTeam(po.champion) : null;
+    if (!champ) return '';
+    return '<div class="card champion-banner">' + crownArt() + '<div>' + Art.crest(champ, 'large') +
+      '<div class="card-title">' + state.season + ' CHAMPION</div><strong>' + champ.city + ' ' + champ.name +
+      '</strong><div class="sb-meta">Crown Clash ' + (po.finalScore || '') + '</div></div></div>';
+  }
+  function historicalMVP(h) {
+    const text = String(h.mvp || '');
+    const m = text.match(/^(.*?)\s*\(([^,]*),\s*([^)]*)\)\s*$/);
+    const name = m ? m[1] : text;
+    const tid = m ? m[3].trim() : '';
+    const d = D.teams.find(t => t.id === tid);
+    const src = d ? Art.card({ name }, d) : '';
+    return (src ? '<img class="pixel-art history-portrait" loading="lazy" src="' + src + '" alt="">' : '') + text;
+  }
 
   let state = null;
   let activeTab = 'play';
@@ -129,7 +151,7 @@
       return `
         <div class="sb-team ${tm.onFire ? 'fire' : ''}" style="border-left-color:${tm.primary}">
           <div>
-            <div style="font-weight:800;font-size:13px;">${tm.abbr} ${tm.isUser ? '⭐' : ''} ${tm.onFire ? '🔥' : ''}</div>
+            <div style="font-weight:800;font-size:13px;">${Art.crest(tm)}${tm.abbr} ${tm.isUser ? '⭐' : ''} ${tm.onFire ? '🔥' : ''}</div>
             <div class="sb-meta">${sides[i]} · ${tm.formation} · GD ${gd >= 0 ? '+' : ''}${gd}</div>
           </div>
           <div style="text-align:right">
@@ -154,13 +176,14 @@
     root.innerHTML = `
       <header class="topbar">
         <div class="brand">
-          <div class="brand-badge" style="background:${userTeam.primary}">${userTeam.abbr}</div>
+          <div class="brand-badge brand-art">${Art.crest(userTeam)}</div>
           <div>
             <div class="brand-title">${userTeam.city} ${userTeam.name}</div>
             <div class="brand-sub">${state.season} ICBL · ${phaseLabel()} · ${userTeam.standings.pts} pts (GD ${userTeam.standings.gd >= 0 ? '+' : ''}${userTeam.standings.gd})</div>
           </div>
         </div>
         <div class="top-actions">
+          ${Art.leagueImage('logo64', 'top-league-logo', 'Iron Crown Battleball League')}
           <button class="btn btn-sm" onclick="window.ICBL.toggleAudio()">${SFX && SFX.isMuted() ? '🔇' : '🔊'}</button>
         </div>
       </header>
@@ -208,7 +231,7 @@
     root.innerHTML = `
       <header class="topbar">
         <div class="brand">
-          <div class="brand-badge" style="background:#D4AF37;color:#111">ICBL</div>
+          ${Art.league('logo64') || Art.league('logo256') ? Art.leagueImage('logo64', 'brand-art', 'ICBL') : '<div class="brand-badge" style="background:#D4AF37;color:#111">ICBL</div>'}
           <div>
             <div class="brand-title">IRON CROWN BATTLEBALL LEAGUE</div>
             <div class="brand-sub">2027 Centennial Season · 24 Teams · 64×64 4-Goal Arena</div>
@@ -216,6 +239,7 @@
         </div>
       </header>
       <main class="main">
+        ${Art.league('logo256') || Art.league('logo64') ? '<div class="league-hero">' + Art.leagueImage('logo256', 'league-logo', 'Iron Crown Battleball League logo') + '<div><div class="league-hero-title">IRON CROWN</div><div class="league-hero-sub">BATTLEBALL</div></div></div>' : ''}
         <div class="card">
           <div class="card-title">👑 CHOOSE YOUR FRANCHISE (100th Season — 2027)</div>
           <p style="margin:0 0 8px;color:var(--muted);font-size:13px;">
@@ -228,7 +252,7 @@
             <div class="team-grid">
               ${byDiv[div].map(t => `
                 <button class="team-pick" onclick="window.ICBL.startNew('${t.id}')" style="border-left:5px solid ${t.primary}">
-                  <div style="font-weight:800;font-size:13px;">${t.city} ${t.name}</div>
+                  <div class="team-pick-heading">${Art.crest(t, 'large')} <span>${t.city} ${t.name}</span></div>
                   <div style="font-size:11px;color:var(--gold);margin:2px 0;">OVR ${t.baseOvr} · ${t.tier.toUpperCase()} · ${t.titles.length} 🏆</div>
                   <div style="font-size:11px;color:var(--muted);">${t.motto}</div>
                 </button>
@@ -248,6 +272,7 @@
     if (state.phase === 'offseason' && state.draft) {
       const dr = state.draft;
       view.innerHTML = `
+        ${championBanner()}
         <div class="card">
           <div class="card-title">🎓 ${state.season + 1} ICBL ROOKIE DRAFT — ROUND ${dr.round} OF ${dr.maxRounds}</div>
           <p style="margin:0 0 8px;color:var(--muted);font-size:12px;">
@@ -280,7 +305,7 @@
       view.innerHTML = `
         <div class="card">
           <div class="card-title">
-            <span>${activeMatch.isCrownClash ? '👑 ' : '🏟️ '}${activeMatch.label}</span>
+            <span class="art-label">${activeMatch.isCrownClash ? (crownArt(true) || '👑 ') : '🏟️ '}${activeMatch.label}</span>
             <span id="live-clock" style="font-family:monospace;">BOUT ${activeMatch.bout}/4</span>
           </div>
           <div class="arena-wrap">
@@ -307,7 +332,7 @@
                   <div class="btn-row">
                     <button class="btn btn-sm ${userInMatch.targetOverride === 'auto' ? 'btn-gold' : ''}" onclick="window.ICBL.setLiveTarget('auto')">Auto</button>
                     <button class="btn btn-sm ${userInMatch.targetOverride === 'leader' ? 'btn-gold' : ''}" onclick="window.ICBL.setLiveTarget('leader')">Gang Up Leader</button>
-                    ${enemies.map(e => '<button class="btn btn-sm ' + (userInMatch.targetOverride === e.id ? 'btn-gold' : '') + '" onclick="window.ICBL.setLiveTarget(\'' + e.id + '\')">Hit ' + e.abbr + '</button>').join('')}
+                    ${enemies.map(e => '<button class="btn btn-sm ' + (userInMatch.targetOverride === e.id ? 'btn-gold' : '') + '" onclick="window.ICBL.setLiveTarget(\'' + e.id + '\')">Hit ' + Art.crest(e, 'tiny') + e.abbr + '</button>').join('')}
                   </div>
                 </div>
               ` : ''}
@@ -335,7 +360,7 @@
 
       <div class="card">
         <div class="card-title">
-          <span>${podInfo.isCrownClash ? '👑 ' : '⚔️ '}NEXT UP: ${podInfo.label}</span>
+          <span class="art-label">${podInfo.isCrownClash ? (crownArt(true) || '👑 ') : '⚔️ '}NEXT UP: ${podInfo.label}</span>
           <span>${state.season} Season</span>
         </div>
         ${podInfo.pod ? `
@@ -346,7 +371,7 @@
               return `
                 <div class="sb-team" style="border-left-color:${t.primary}">
                   <div>
-                    <div style="font-weight:800">${t.city} ${t.name} ${t.id === state.userTeamId ? '⭐' : ''}</div>
+                    <div style="font-weight:800">${Art.crest(t)}${t.city} ${t.name} ${t.id === state.userTeamId ? '⭐' : ''}</div>
                     <div class="sb-meta">${sideLbl} · ${t.division} · ${t.standings.pts} pts</div>
                   </div>
                   <div style="font-weight:900;color:var(--gold)">${t.baseOvr}</div>
@@ -397,11 +422,12 @@
     return `
       <div class="card">
         <div class="card-title">📋 LAST MATCH BOX SCORE — ${m.label}</div>
+        ${m.isCrownClash ? '<div class="champion-banner compact">' + crownArt() + '<div><strong>' + Art.label((m.rankings || m.teams)[0].id) + ' wins the Crown Clash</strong></div></div>' : ''}
         <div class="scoreboard-4">
           ${(m.rankings || m.teams).map(tm => `
             <div class="sb-team" style="border-left-color:${tm.primary}">
               <div>
-                <div style="font-weight:800">#${tm.place || '-'} ${tm.abbr} (+${tm.ptsAwarded || 0} pts)</div>
+                <div style="font-weight:800">#${tm.place || '-'} ${Art.crest(tm)}${tm.abbr} (+${tm.ptsAwarded || 0} pts)</div>
                 <div class="sb-meta">SH ${tm.shots} · SV ${tm.saves} · CR ${tm.crushes}</div>
               </div>
               <div style="text-align:right">
@@ -418,7 +444,7 @@
               ${rows.slice(0, 12).map(({ pl, tm, st }) => `
                 <tr>
                   <td><span class="link-pl" onclick="window.ICBL.openCard('${pl.id}','player')">${pl.name}</span></td>
-                  <td>${tm.abbr}</td><td>${pl.pos}</td>
+                  <td>${Art.label(tm.id)}</td><td>${pl.pos}</td>
                   <td><strong>${st.goals}</strong></td><td>${st.assists}</td><td>${st.shots}</td>
                   <td>${st.saves}</td><td>${st.crushes}</td><td>${st.yards}</td>
                 </tr>
@@ -442,7 +468,7 @@
       body = `
         <div class="card">
           <div class="card-title">
-            <span>${userTeam.city} ${userTeam.name} — 21-Man Roster (${starters.length}/7 Starters)</span>
+            <span>${Art.crest(userTeam)}${userTeam.city} ${userTeam.name} — 21-Man Roster (${starters.length}/7 Starters)</span>
             <button class="btn btn-sm btn-gold" onclick="window.ICBL.autoFixRoster()">Auto-Best 7</button>
           </div>
           ${!val.valid ? '<div class="warn-box">' + val.errors.join(' ') + '</div>' : ''}
@@ -472,9 +498,9 @@
         <div class="card">
           <div class="card-title">🗂️ TEAM CARD BINDER</div>
           <div class="pills">
-            ${state.teams.map(tm => '<button class="pill ' + (tm.id === t.id ? 'active' : '') + '" onclick="window.ICBL.setBinderTeam(\'' + tm.id + '\')">' + tm.abbr + '</button>').join('')}
+            ${state.teams.map(tm => '<button class="pill ' + (tm.id === t.id ? 'active' : '') + '" onclick="window.ICBL.setBinderTeam(\'' + tm.id + '\')">' + Art.crest(tm, 'tiny') + tm.abbr + '</button>').join('')}
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;"><strong>${t.city} ${t.name}</strong> (${t.division}) — ${t.identity}</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;"><strong>${Art.crest(t)}${t.city} ${t.name}</strong> (${t.division}) — ${t.identity}</div>
           <div class="binder-grid">
             ${Cards.renderCardTileHTML(t.coach, t, { isCoach: true })}
             ${t.roster.slice().sort((a, b) => b.ovr - a.ovr).map(p => Cards.renderCardTileHTML(p, t)).join('')}
@@ -542,7 +568,7 @@
                 ${ranked.map((t, i) => `
                   <tr class="${t.id === state.userTeamId ? 'me' : ''}" style="${i === 15 ? 'border-bottom:2px solid var(--gold)' : ''}">
                     <td>${i + 1}</td>
-                    <td><span class="team-dot" style="background:${t.primary}"></span>${t.city} ${t.name}</td>
+                    <td>${Art.crest(t)}${t.city} ${t.name}</td>
                     <td>${t.division}</td>
                     <td><strong>${t.standings.pts}</strong></td>
                     <td>${t.standings.firsts}</td>
@@ -568,7 +594,7 @@
                 <span style="color:var(--gold)">${d.pts} PTS (GD ${d.gd >= 0 ? '+' : ''}${d.gd})</span>
               </div>
               <div style="font-size:12px;color:var(--muted);">
-                ${d.teams.map(t => t.abbr + ' ' + t.standings.pts + 'pts').join(' · ')}
+                ${d.teams.map(t => '<span class="art-label">' + Art.crest(t) + t.abbr + ' ' + t.standings.pts + 'pts</span>').join(' · ')}
               </div>
             </div>
           `).join('')}
@@ -577,24 +603,24 @@
     } else if (st === 'playoffs') {
       const po = state.playoffs;
       if (!po) {
-        body = '<div class="card"><div class="card-title">🏆 PLAYOFF BRACKET (16 → 8 → 2 → 1v1 CROWN CLASH)</div><p style="color:var(--muted)">Complete all 12 regular-season rounds to lock the 16-team bracket (6 Division Winners + 10 Wild Cards).</p></div>';
+        body = '<div class="card"><div class="card-title">' + (crownArt(true) || '🏆 ') + ' PLAYOFF BRACKET (16 → 8 → 2 → 1v1 CROWN CLASH)</div><p style="color:var(--muted)">Complete all 12 regular-season rounds to lock the 16-team bracket (6 Division Winners + 10 Wild Cards).</p></div>';
       } else {
         body = `
           <div class="card">
             <div class="card-title">🏆 ${state.season} PLAYOFF BRACKET</div>
             <div style="font-weight:800;color:var(--gold);margin-bottom:4px;">QUARTERFINALS (4 Pods · Top 2 Advance)</div>
             <div class="scoreboard-4">
-              ${po.qfPods.map((pod, i) => '<div class="sb-team"><div><strong>Pod ' + (i+1) + '</strong><div class="sb-meta">' + pod.join(' · ') + '</div></div></div>').join('')}
+              ${po.qfPods.map((pod, i) => '<div class="sb-team"><div><strong>Pod ' + (i+1) + '</strong><div class="sb-meta">' + pod.map(id => Art.label(id)).join(' · ') + '</div></div></div>').join('')}
             </div>
             ${po.sfPods.length ? `
               <div style="font-weight:800;color:var(--gold);margin:8px 0 4px;">SEMIFINALS (2 Pods · Winner Only Advances)</div>
               <div class="scoreboard-4">
-                ${po.sfPods.map((pod, i) => '<div class="sb-team"><div><strong>Semi ' + (i+1) + '</strong><div class="sb-meta">' + pod.join(' · ') + '</div></div></div>').join('')}
+                ${po.sfPods.map((pod, i) => '<div class="sb-team"><div><strong>Semi ' + (i+1) + '</strong><div class="sb-meta">' + pod.map(id => Art.label(id)).join(' · ') + '</div></div></div>').join('')}
               </div>
             ` : ''}
             ${po.finalists.length ? `
               <div style="font-weight:800;color:var(--gold);margin:8px 0 4px;">👑 1v1 CROWN CLASH FINAL (2 Goalies Each!)</div>
-              <div class="info-box"><strong>${po.finalists[0]} vs ${po.finalists[1]}</strong>${po.champion ? ' — 🏆 CHAMPION: ' + po.champion + ' (' + po.finalScore + ')' : ' — Ready to tip off!'}</div>
+              <div class="info-box champion-banner compact">${crownArt()}<strong><span>${Art.label(po.finalists[0])} vs ${Art.label(po.finalists[1])}${po.champion ? ' — 🏆 CHAMPION: ' + Art.label(po.champion) + ' (' + po.finalScore + ')' : ' — Ready to tip off!'}</span></strong></div>
             ` : ''}
           </div>
         `;
@@ -607,7 +633,7 @@
           <div class="card-title">${title}</div>
           <table class="tbl"><tbody>
             ${all.slice().sort((a, b) => (b.p.seasonStats[key] || 0) - (a.p.seasonStats[key] || 0)).slice(0, 6).map(({ p, t }, i) => `
-              <tr><td>${i + 1}</td><td><span class="link-pl" onclick="window.ICBL.openCard('${p.id}','player')">${p.name}</span></td><td>${t.abbr}</td><td>${p.pos}</td><td><strong>${p.seasonStats[key] || 0}</strong></td></tr>
+              <tr><td>${i + 1}</td><td><span class="link-pl" onclick="window.ICBL.openCard('${p.id}','player')">${p.name}</span></td><td>${Art.label(t)}</td><td>${p.pos}</td><td><strong>${p.seasonStats[key] || 0}</strong></td></tr>
             `).join('')}
           </tbody></table>
         </div>
@@ -618,7 +644,7 @@
         <div class="card">
           <div class="card-title">${title}</div>
           <table class="tbl"><tbody>
-            ${Object.entries(obj).map(([k, r]) => '<tr><td style="text-transform:uppercase">' + k + '</td><td><strong>' + r.val + '</strong></td><td>' + r.player + ' (' + r.teamId + ')</td><td>' + r.year + '</td></tr>').join('')}
+            ${Object.entries(obj).map(([k, r]) => '<tr><td style="text-transform:uppercase">' + k + '</td><td><strong>' + r.val + '</strong></td><td>' + Art.crest(r.teamId, 'tiny') + ' ' + r.player + ' (' + r.teamId + ')</td><td>' + r.year + '</td></tr>').join('')}
           </tbody></table>
         </div>
       `;
@@ -645,12 +671,13 @@
       body = `
         <div class="card">
           <div class="card-title">🏆 100+ YEARS OF ANVIL CROWN CHAMPIONS (1927–${state.history[state.history.length - 1].year})</div>
+          <div class="champion-banner compact">${crownArt()}<div><strong>THE ANVIL CROWN</strong><div class="sb-meta">Latest champion: ${Art.label(state.history[state.history.length - 1].champ)}</div></div></div>
           <div class="tbl-wrap" style="max-height:460px;overflow-y:auto;">
             <table class="tbl">
               <thead><tr><th>YEAR</th><th>CHAMP</th><th>SCORE</th><th>KETTLEMAN HAMMER MVP</th><th>NOTE</th></tr></thead>
               <tbody>
                 ${state.history.slice().reverse().map(h => `
-                  <tr><td><strong>${h.year}</strong></td><td>${h.champ}</td><td>${h.score}</td><td>${h.mvp}</td><td style="white-space:normal;min-width:180px;">${h.note}</td></tr>
+                  <tr><td><strong>${h.year}</strong></td><td>${Art.label(h.champ)}</td><td>${h.score}</td><td>${historicalMVP(h)}</td><td style="white-space:normal;min-width:180px;">${h.note}</td></tr>
                 `).join('')}
               </tbody>
             </table>
@@ -676,14 +703,14 @@
       body = `
         <div class="card">
           <div class="card-title">🔥 17 CANONICAL RIVALRIES &amp; TROPHIES</div>
-          ${D.rivalries.map(r => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><strong style="color:var(--gold)">' + r.name + '</strong> (' + r.a + ' vs ' + r.b + ' · 🏆 ' + r.trophy + ')<br><span style="color:var(--muted)">' + r.desc + '</span></div>').join('')}
+          ${D.rivalries.map(r => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><strong style="color:var(--gold)">' + r.name + '</strong> (' + Art.label(r.a) + ' vs ' + Art.label(r.b) + ' · 🏆 ' + r.trophy + ')<br><span style="color:var(--muted)">' + r.desc + '</span></div>').join('')}
         </div>
       `;
     } else {
       body = `
         <div class="card">
           <div class="card-title">🚨 ICBL SCANDAL &amp; COLLUSION ARCHIVE (${state.scandals.length})</div>
-          ${state.scandals.map(s => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><strong style="color:#f87171">[' + s.year + ' · ' + s.teamId + ' · ' + s.severity + '] ' + s.title + '</strong><br><span style="color:#cbd5e1">' + s.desc + '</span></div>').join('')}
+          ${state.scandals.map(s => '<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;"><strong style="color:#f87171">[' + s.year + ' · ' + Art.label(s.teamId) + ' · ' + s.severity + '] ' + s.title + '</strong><br><span style="color:#cbd5e1">' + s.desc + '</span></div>').join('')}
         </div>
       `;
     }
@@ -713,7 +740,7 @@
           <div class="card-title">🏅 RECENT SEASON AWARDS</div>
           ${state.seasonAwardsHistory.map(a => `
             <div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:12px;">
-              <strong style="color:var(--gold)">${a.season}</strong> · 🏆 ${a.champ} · 🔨 MVP: ${a.mvp.name} (${a.mvp.line}) · ⚽ Boot: ${a.boot.name} (${a.boot.val}G) · 🧤 Wall: ${a.keeper.name} (${a.keeper.val} SV) · 💙 Odin &amp; Fae Award: ${a.heart.name}
+              <strong style="color:var(--gold)">${a.season}</strong> · ${crownArt(true) || '🏆'} ${Art.label(a.champ)} · 🔨 MVP: ${a.mvp.name} (${a.mvp.line}) · ⚽ Boot: ${a.boot.name} (${a.boot.val}G) · 🧤 Wall: ${a.keeper.name} (${a.keeper.val} SV) · 💙 Odin &amp; Fae Award: ${a.heart.name}
             </div>
           `).join('')}
         </div>

@@ -135,11 +135,11 @@
           <span class="tc-ovr">${p.ovr}</span>
         </div>
         <div class="tc-mini-art">
-          <img src="${portrait}" alt="${p.name}" class="pixel-art" />
+          ${global.BattleArt ? global.BattleArt.portrait(p, team, portrait, { isCoach }) : '<img src="' + portrait + '" alt="' + p.name + '" class="pixel-art" />'}
           ${statusBadge}
         </div>
         <div class="tc-mini-name">${p.name}</div>
-        <div class="tc-mini-sub">${team ? team.abbr : ''} ${p.num !== undefined ? '#' + p.num : ''} · ${isHof ? p.era : isCoach ? 'Coach' : ('Age ' + p.age)}</div>
+        <div class="tc-mini-sub">${team ? (global.BattleArt ? global.BattleArt.crest(team, 'tiny') : '') + team.abbr : ''} ${p.num !== undefined ? '#' + p.num : ''} · ${isHof ? p.era : isCoach ? 'Coach' : ('Age ' + p.age)}</div>
       </div>
     `;
   }
@@ -173,7 +173,7 @@
             <div class="tc-header">
               <div>
                 <div class="tc-tier-badge" style="color:${rarity.color}">${rarity.label}${p.kicker ? ' · ⚡ KICKER' : ''}</div>
-                <div class="tc-team-line">${team ? (team.city + ' ' + team.name) : 'ICBL Legend'}</div>
+                <div class="tc-team-line">${team && global.BattleArt ? global.BattleArt.crest(team) : ''}${team ? (team.city + ' ' + team.name) : 'ICBL Legend'}</div>
               </div>
               <div class="tc-ovr-pill" style="border-color:${rarity.color}">
                 <span class="tc-ovr-big">${p.ovr}</span>
@@ -181,7 +181,7 @@
               </div>
             </div>
             <div class="tc-art-frame" style="border-color:${primary}">
-              <img src="${portrait}" alt="${p.name}" class="pixel-art" />
+              ${global.BattleArt ? global.BattleArt.portrait(p, team, portrait, { isCoach }) : '<img src="' + portrait + '" alt="' + p.name + '" class="pixel-art" />'}
               <div class="tc-jersey-num">${p.num !== undefined ? '#' + p.num : (isCoach ? 'HC' : 'HOF')}</div>
               ${p.suspended > 0 ? '<div class="tc-banner susp">SUSPENDED ' + p.suspended + 'G</div>' : ''}
             </div>

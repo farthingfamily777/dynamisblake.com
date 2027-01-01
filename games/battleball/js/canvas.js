@@ -4,12 +4,39 @@
 (function (global) {
   'use strict';
 
+  const Art = global.BattleArt;
+  let lastCanvas = null;
+  let lastMatch = null;
+  let redrawPending = false;
+  if (Art) Art.onLoad(() => {
+    if (redrawPending) return;
+    redrawPending = true;
+    requestAnimationFrame(() => {
+      redrawPending = false;
+      if (lastCanvas && lastCanvas.isConnected && lastMatch) renderMatchCanvas(lastCanvas, lastMatch);
+    });
+  });
+
   function renderMatchCanvas(canvas, match) {
     if (!canvas || !match) return;
     const ctx = canvas.getContext('2d');
     const W = canvas.width;
     const H = canvas.height;
     const tile = W / 64;
+    lastCanvas = canvas;
+    lastMatch = match;
+    ctx.imageSmoothingEnabled = false;
+    canvas.style.imageRendering = 'pixelated';
+    const field = Art ? Art.load(Art.league('field')) : null;
+
+    if (field) {
+      ctx.drawImage(field, 0, 0, W, H);
+      if (match.isCrownClash) {
+        ctx.strokeStyle = '#F2C94C';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, W - 4, H - 4);
+      }
+    } else {
 
     // 1. Crisp SNES turf checkerboard (8x8 yard-block gridiron squares)
     for (let gx = 0; gx < 64; gx += 8) {
@@ -52,6 +79,8 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(match.isCrownClash ? '👑' : 'ICBL', 32 * tile, 32 * tile);
 
+    }
+
     // 2. Draw all 4 Soccer-Style Goals + Creases colored to each defending team!
     const sideTeam = {};
     match.teams.forEach(tm => { tm.goalSides.forEach(s => { sideTeam[s] = tm; }); });
@@ -66,6 +95,20 @@
     goalSpecs.forEach(g => {
       const tm = sideTeam[g.side];
       if (!tm) return;
+      if (field) {
+        // Keep the painted goals visible and mark each defending team's crease.
+        const bars = [
+          [23, 7, 18, 1.2],
+          [55.8, 23, 1.2, 18],
+          [23, 55.8, 18, 1.2],
+          [7, 23, 1.2, 18]
+        ][g.side];
+        ctx.fillStyle = tm.primary;
+        ctx.fillRect(bars[0] * tile, bars[1] * tile, bars[2] * tile, bars[3] * tile);
+        ctx.strokeStyle = '#18141D';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bars[0] * tile, bars[1] * tile, bars[2] * tile, bars[3] * tile);
+      } else {
       // Crease box
       ctx.fillStyle = tm.primary + '33';
       ctx.fillRect(g.cx * tile, g.cy * tile, g.cw * tile, g.ch * tile);
@@ -80,12 +123,23 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(g.x * tile, g.y * tile, g.w * tile, g.h * tile);
 
+      }
+
       // Team abbr tag inside crease
       ctx.fillStyle = '#FFFFFF';
       ctx.font = 'bold ' + Math.round(tile * 2.3) + 'px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(tm.abbr + (tm.onFire ? '🔥' : ''), g.lx * tile, g.ly * tile);
+      const tag = tm.abbr + (tm.onFire ? '🔥' : '');
+      if (field) {
+        const offsets = [[18, 8], [56, 18], [46, 56], [8, 46]][g.side];
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#18141D';
+        ctx.strokeText(tag, offsets[0] * tile, offsets[1] * tile);
+        ctx.fillText(tag, offsets[0] * tile, offsets[1] * tile);
+      } else {
+        ctx.fillText(tag, g.lx * tile, g.ly * tile);
+      }
     });
 
     // 3. Draw pass trails & effects
@@ -125,6 +179,37 @@
         ctx.strokeStyle = '#FDE047';
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(px, py, r + 2.5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // The user's team (or the first team, if spectating) wears home colors.
+      const host = match.teams.find(t => t.isUser) || match.teams[0];
+      // Alternate opponents between away and home kits to keep four teams distinct.
+      const opponents = match.teams.filter(t => t !== host);
+      const home = tm === host || opponents.indexOf(tm) % 2 === 1;
+      const a = Art ? Art.team(tm.id) : {};
+      const sprite = Art ? (Art.load(home ? a.home : a.away) || Art.load(home ? a.away : a.home)) : null;
+      if (sprite) {
+        ctx.fillStyle = tm.primary;
+        ctx.beginPath();
+        ctx.ellipse(px, py + r * .65, r * 1.05, r * .5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = pc.stun > 0 ? '#EF4444' : (tm.isUser ? '#FFFFFF' : '#18141D');
+        ctx.lineWidth = tm.isUser ? 2.5 : 1.6;
+        ctx.stroke();
+
+        const size = Math.round(tile * (pc.pos === 'G' ? 4.25 : 4));
+        ctx.drawImage(sprite, Math.round(px - size / 2), Math.round(py - size / 2), size, size);
+
+        const bx = px + size * .27;
+        const by = py + size * .3;
+        ctx.fillStyle = '#18141D';
+        ctx.fillRect(bx - 6, by - 6, 12, 12);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pc.pos, bx, by + .5);
+        return;
       }
 
       // Piece body (armored token)
