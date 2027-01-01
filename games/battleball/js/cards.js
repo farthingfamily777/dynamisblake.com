@@ -191,6 +191,16 @@
               <span>${isHof ? p.era : isCoach ? ('Age ' + (p.age || 46)) : ('Age ' + p.age + ' · Yr ' + (p.exp || 1))}</span>
             </div>
             <div class="tc-trait-chip">★ ${p.traitName || p.trait || 'ICBL Vet'}</div>
+            ${!isCoach && !isHof ? (() => {
+              if (global.BattlePowers) global.BattlePowers.ensurePlayerV3(p, false);
+              const surgeObj = p.surge && global.BattlePowers ? global.BattlePowers.getPower(p.surge) : null;
+              const starObjs = (p.stars || []).map(id => global.BattlePowers && global.BattlePowers.getPower(id)).filter(Boolean);
+              return '<div class="tc-v3-bar"><span>MP <b>' + (p.mp || 4) + '</b></span><span>AP <b>' + (p.ap || 2) + '</b></span><span>AC <b>' + (p.ac || 12) + '</b></span><span>HP <b>' + (p.hp || 3) + '</b></span><span>⛽ <b>' + (p.fuel || 2) + '</b></span></div>'
+                + '<div class="tc-powers-row">'
+                + (surgeObj ? '<span class="tc-pwr surge" title="' + surgeObj.desc + '">⚡ ' + surgeObj.name + '</span>' : '')
+                + starObjs.map(s => '<span class="tc-pwr star" title="' + s.desc + '">' + s.icon + ' ' + s.name + '</span>').join('')
+                + '</div>';
+            })() : ''}
             <div class="tc-ratings-grid">
               ${keyRatings.map(([k, v]) => '<div class="tc-rat"><span>' + k + '</span><strong>' + v + '</strong></div>').join('')}
             </div>
@@ -210,9 +220,24 @@
               </tbody>
             </table>
             ${awards.length ? '<div class="tc-awards">🏆 ' + awards.join(' · ') + '</div>' : ''}
+            ${!isCoach && !isHof ? (() => {
+              const surgeObj = p.surge && global.BattlePowers ? global.BattlePowers.getPower(p.surge) : null;
+              const starObjs = (p.stars || []).map(id => global.BattlePowers && global.BattlePowers.getPower(id)).filter(Boolean);
+              const logs = (p.gameLogs || []).slice(0, 5);
+              return '<div class="tc-story-box" style="margin-bottom:6px;">'
+                + '<div class="tc-story-title">⚡ POWERS & CARD BOOST</div>'
+                + (surgeObj ? '<div class="tc-story-item"><b>⚡ SURGE — ' + surgeObj.name + ':</b> ' + surgeObj.desc + '</div>' : '')
+                + starObjs.map(s => '<div class="tc-story-item"><b>' + s.icon + ' STAR — ' + s.name + ':</b> ' + s.desc + '</div>').join('')
+                + '<div style="margin-top:5px;" onclick="event.stopPropagation();">'
+                + (p.cardBoosted
+                  ? '<span class="tc-pwr surge">✅ COLLECTED & BOOSTED (+1 MP, +1 THR/BLD)</span>'
+                  : '<button class="btn btn-gold btn-sm" onclick="window.ICBL && window.ICBL.collectCard(\'' + p.id + '\')">🃏 Collect Card (+1 MP, +1 d20)</button>')
+                + '</div></div>'
+                + (logs.length ? '<div class="tc-story-box" style="margin-bottom:6px;"><div class="tc-story-title">📋 PER-GAME LOGS</div>' + logs.map(l => '<div class="tc-story-item">• ' + l + '</div>').join('') + '</div>' : '');
+            })() : ''}
             <div class="tc-story-box">
               <div class="tc-story-title">CAREER STORY & NEWS LOG</div>
-              ${story.length ? story.map(s => '<div class="tc-story-item">• ' + s + '</div>').join('') : '<div class="tc-story-item">• Ready to battle on the 64×64 square.</div>'}
+              ${story.length ? story.map(s => '<div class="tc-story-item">• ' + s + '</div>').join('') : '<div class="tc-story-item">• Ready to battle on the 16×16 armored grid.</div>'}
             </div>
             <div class="tc-flip-hint">↻ Tap to flip back</div>
           </div>

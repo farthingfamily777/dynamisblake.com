@@ -300,3 +300,61 @@ table.tbl tr.me { background: rgba(242,201,76,0.12); font-weight: 700; }
 #live-scoreboard .sb-team > div:first-child > div:first-child { grid-column: 1; grid-row: 1; align-self: center; }
 #live-scoreboard .sb-team > div:last-child { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 6px; }
 #live-scoreboard .sb-team > div:first-child > .sb-meta { grid-column: 1 / -1; grid-row: 2; margin-top: 3px; }
+
+
+/* ==================== BATTLEBALL v3 TACTICAL 3D & CARD STYLES ==================== */
+.arena-stage-3d {
+  position: relative; width: 100%; height: 100%;
+  background: #0b132b; touch-action: manipulation;
+}
+.tac-squad-bar {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px;
+}
+.tac-unit-btn {
+  background: #142038; border: 2px solid #334155; border-radius: 8px;
+  color: #F8FAFC; padding: 5px 2px; font-size: 10px; font-weight: 800;
+  text-align: center; cursor: pointer; line-height: 1.25;
+}
+.tac-unit-btn.selected { border-color: #38BDF8; background: #1E3A5F; box-shadow: 0 0 8px rgba(56,189,248,0.45); }
+.tac-unit-btn.done { opacity: 0.55; }
+.tac-unit-btn.ko { opacity: 0.35; border-color: #7F1D1D; background: #1F0B0E; text-decoration: line-through; }
+.tac-actions-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px;
+}
+.tac-act-btn {
+  background: #1E293B; border: 2px solid #475569; border-radius: 8px;
+  color: #FFFFFF; padding: 9px 4px; font-size: 12px; font-weight: 900;
+  cursor: pointer; text-align: center;
+}
+.tac-act-btn.active { border-color: #FACC15; background: #1D4ED8; color: #FDE047; }
+.tac-act-btn.danger.active { border-color: #FCA5A5; background: #B91C1C; color: #FFFFFF; }
+.tac-act-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.tac-roll-banner {
+  margin-top: 6px; padding: 7px 10px; border-radius: 8px;
+  background: #0B132B; border: 1.5px solid #38BDF8;
+  font-family: monospace; font-size: 12px; font-weight: 800; color: #FDE047;
+  text-align: center;
+}
+.tc-v3-bar {
+  display: flex; justify-content: space-between; gap: 4px;
+  background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.2);
+  border-radius: 6px; padding: 4px 6px; margin: 5px 0;
+  font-family: monospace; font-size: 11px; color: #E2E8F0;
+}
+.tc-v3-bar b { color: #FDE047; }
+.tc-powers-row {
+  display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-bottom: 5px;
+}
+.tc-pwr {
+  display: inline-block; padding: 2px 6px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; border: 1px solid rgba(255,255,255,0.25);
+}
+.tc-pwr.surge { background: #1E3A8A; color: #FDE047; border-color: #38BDF8; }
+.tc-pwr.star { background: #14532D; color: #DCFCE7; border-color: #4ADE80; }
+.rules-modal {
+  background: #0F172A; border: 2px solid #FACC15; border-radius: 12px;
+  padding: 14px; color: #F8FAFC; max-height: 82vh; overflow-y: auto;
+  font-size: 13px; line-height: 1.45;
+}
+.rules-modal h3 { color: #FDE047; margin: 10px 0 4px; font-size: 14px; }
+.rules-modal ul { margin: 4px 0 8px 16px; padding: 0; }

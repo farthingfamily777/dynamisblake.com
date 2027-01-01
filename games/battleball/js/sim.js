@@ -51,8 +51,10 @@
       seasonStats: emptyStats(),
       careerStats: emptyStats(),
       awards: opts.awards ? opts.awards.slice() : [],
-      story: opts.story ? opts.story.slice() : []
+      story: opts.story ? opts.story.slice() : [],
+      gameLogs: []
     };
+    return (global.BattlePowers ? global.BattlePowers.ensurePlayerV3(pObj, false) : pObj);
   }
 
   function makeCoach(team) {
@@ -840,6 +842,7 @@
   }
 
   function simMatchInstant(match) {
+    if (match.isV3 && global.BattleTactics) return global.BattleTactics.simRestOfMatch(match);
     while (!match.finished) stepMatch(match);
     return match;
   }

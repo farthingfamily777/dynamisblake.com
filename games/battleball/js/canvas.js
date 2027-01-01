@@ -1626,15 +1626,38 @@
   }
 
   // ==================== DISPATCHER + HIT TESTING ====================
+  function adaptMatchFor2D(match) {
+    if (!match || !match.isV3) return match;
+    const scale = 64 / (match.gridSize || 16);
+    const livePieces = match.pieces.filter(p => !p.ko).map(p => Object.assign({}, p, {
+      x: p.x * scale + scale * 0.5,
+      y: p.y * scale + scale * 0.5
+    }));
+    const balls = (match.balls || []).map(b => Object.assign({}, b, {
+      x: b.x * scale + scale * 0.5,
+      y: b.y * scale + scale * 0.5
+    }));
+    return Object.assign({}, match, {
+      pieces: livePieces,
+      ball: balls[0] || { x: 32, y: 32 },
+      balls,
+      effects: (match.effects || []).slice(-6).map(ef => Object.assign({}, ef, {
+        x: (ef.x !== undefined ? ef.x : 7) * scale + scale * 0.5,
+        y: (ef.y !== undefined ? ef.y : 7) * scale + scale * 0.5,
+        x1: (ef.x1 !== undefined ? ef.x1 : 7) * scale + scale * 0.5,
+        y1: (ef.y1 !== undefined ? ef.y1 : 7) * scale + scale * 0.5,
+        x2: (ef.x2 !== undefined ? ef.x2 : 7) * scale + scale * 0.5,
+        y2: (ef.y2 !== undefined ? ef.y2 : 7) * scale + scale * 0.5
+      }))
+    });
+  }
   function renderMatchCanvas(canvas, match) {
     if (!canvas || !match) return;
     lastCanvas = canvas;
     lastMatch = match;
-    if (viewMode === 'classic') {
-      renderClassicMatchCanvas(canvas, match);
-    } else {
-      renderPS1MatchCanvas(canvas, match);
-    }
+    const adapted = adaptMatchFor2D(match);
+    if (viewMode === 'classic') renderClassicMatchCanvas(canvas, adapted);
+    else renderPS1MatchCanvas(canvas, adapted);
   }
 
   function hitTestPiece(canvas, match, clientX, clientY) {

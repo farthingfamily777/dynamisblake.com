@@ -11,6 +11,10 @@
   const FC = window.FieldCanvas;
   const SFX = window.SFX;
   const Art = window.BattleArt;
+  const BT = window.BattleTactics;
+  const S3D = window.BattleScene3D;
+  const BP = window.BattlePowers;
+  let rendererMode = (S3D && S3D.checkWebGL()) ? '3d' : '2d';
 
   function crownArt(compact = false) {
     return Art.leagueImage('trophy', compact ? 'trophy-small' : 'trophy-art', 'Anvil Crown');
@@ -103,9 +107,28 @@
 
   function startSimLoop() {
     stopSimLoop();
-    const delay = simSpeed === 4 ? 30 : simSpeed === 2 ? 75 : 150;
+    const delay = simSpeed === 4 ? 70 : simSpeed === 2 ? 150 : 280;
     matchTimer = setInterval(() => {
       if (!activeMatch || simPaused || activeMatch.finished) return;
+      if (activeMatch.isV3 && BT) {
+        // Wait for human input on human turn!
+        if (BT.isHumanTurn(activeMatch)) return;
+        const prevGoals = activeMatch.teams.reduce((s, t) => s + t.goals, 0);
+        BT.stepAITurn(activeMatch);
+        const newGoals = activeMatch.teams.reduce((s, t) => s + t.goals, 0);
+        if (SFX && newGoals > prevGoals) SFX.goal();
+        updateLiveArenaDOM();
+        if (activeMatch.finished) {
+          stopSimLoop();
+          if (S3D) S3D.unmount();
+          if (SFX) SFX.whistle();
+          lastBoxScoreMatch = activeMatch;
+          Sim.advanceRound(state, activeMatch);
+          saveGame();
+          render();
+        }
+        return;
+      }
       const prevGoals = activeMatch.teams.reduce((s, t) => s + t.goals, 0);
       const prevFire = activeMatch.teams.filter(t => t.onFire).length;
       Sim.stepMatch(activeMatch);
@@ -127,20 +150,118 @@
     }, delay);
   }
 
+  function renderTacticalControlsHTML(match) {
+    if (!match || !match.isV3 || !BT) return '';
+    const humanTurn = BT.isHumanTurn(match);
+    const userTm = match.teams.find(t => t.isUser);
+    const myUnits = userTm ? match.pieces.filter(p => p.teamSlot === userTm.slot) : [];
+    const sel = match.pieces.find(p => p.id === match.selectedId && !p.ko) || null;
+    const isMySel = !!(sel && userTm && sel.teamSlot === userTm.slot);
+    const mode = match.actionMode || 'move';
+
+    const canMove = humanTurn && isMySel && sel.mp > 0;
+    const canJet = humanTurn && isMySel && BT.getJetpackTiles(match, sel).length > 0;
+    const canBlade = humanTurn && isMySel && BT.getAdjacentEnemies(match, sel).length > 0;
+    const canScoop = humanTurn && isMySel && BT.getScoopTargets(match, sel).length > 0;
+    const canThrow = humanTurn && isMySel && BT.getThrowTargets(match, sel).length > 0;
+
+    const rollTxt = match.lastRoll
+      ? ('LAST d20: ' + match.lastRoll.label + ' — ' + match.lastRoll.shortStr + ' (vs DC/AC ' + match.lastRoll.dc + ')')
+      : (humanTurn ? '⭐ YOUR TURN! Tap a warrior, then tap highlighted squares.' : '🤖 AI Turn in progress...');
+
+    return `
+      <div class="tac-roll-banner" id="tac-roll-banner">${rollTxt}</div>
+      ${myUnits.length ? `
+        <div class="tac-squad-bar">
+          ${myUnits.map(u => {
+            const cls = u.ko ? 'ko' : (u.id === match.selectedId ? 'selected' : (u.mp + u.ap === 0 ? 'done' : ''));
+            return '<button class="tac-unit-btn ' + cls + '" onclick="window.ICBL.selectPiece(\'' + u.id + '\')">'
+              + '<div>' + u.pos + ' #' + u.player.num + (u.hasBallId ? '🟡' : '') + (u.surgeTurns > 0 ? '⚡' : '') + '</div>'
+              + '<div>' + (u.ko ? '💀 KO' : ('M' + u.mp + ' A' + u.ap + ' ❤️' + u.hp)) + '</div>'
+              + '</button>';
+          }).join('')}
+        </div>
+      ` : ''}
+      <div class="tac-actions-grid">
+        <button class="tac-act-btn ${mode === 'move' ? 'active' : ''}" ${!canMove ? 'disabled' : ''} onclick="window.ICBL.setActionMode('move')">🏃 Move</button>
+        <button class="tac-act-btn ${mode === 'jetpack' ? 'active' : ''}" ${!canJet ? 'disabled' : ''} onclick="window.ICBL.setActionMode('jetpack')">🚀 Jet (${sel ? sel.fuel : 0})</button>
+        <button class="tac-act-btn danger ${mode === 'blade' ? 'active' : ''}" ${!canBlade ? 'disabled' : ''} onclick="window.ICBL.setActionMode('blade')">⚔️ Blade</button>
+        <button class="tac-act-btn danger ${mode === 'tackle' ? 'active' : ''}" ${!canBlade ? 'disabled' : ''} onclick="window.ICBL.setActionMode('tackle')">💥 Tackle</button>
+        <button class="tac-act-btn ${mode === 'scoop' ? 'active' : ''}" ${!canScoop ? 'disabled' : ''} onclick="window.ICBL.setActionMode('scoop')">🥍 Scoop</button>
+        <button class="tac-act-btn ${mode === 'throw' ? 'active' : ''}" ${!canThrow ? 'disabled' : ''} onclick="window.ICBL.setActionMode('throw')">🟡 Throw</button>
+      </div>
+      <div class="btn-row" style="margin-top:6px;">
+        ${humanTurn ? '<button class="btn btn-gold btn-sm" onclick="window.ICBL.endTurn()">⏭ End Turn</button>' : ''}
+        ${sel ? '<button class="btn btn-sm" onclick="window.ICBL.openCard(\'' + sel.id + '\',\'player\')">🃏 #' + sel.player.num + ' Card</button>' : ''}
+        <button class="btn btn-sm ${match.autoPlay ? 'btn-green' : ''}" onclick="window.ICBL.toggleAutoPlay()">${match.autoPlay ? '🤖 Auto ON' : '🤖 Auto'}</button>
+      </div>
+    `;
+  }
+
+  function handleV3BoardTap(gx, gy, hitPiece) {
+    if (!activeMatch || !activeMatch.isV3 || !BT || activeMatch.finished) return;
+    const humanTurn = BT.isHumanTurn(activeMatch);
+    const userTm = activeMatch.teams.find(t => t.isUser);
+    const sel = activeMatch.pieces.find(p => p.id === activeMatch.selectedId && !p.ko) || null;
+    const mode = activeMatch.actionMode || 'move';
+
+    // During human turn, try executing active action on tapped square first!
+    if (humanTurn && sel && userTm && sel.teamSlot === userTm.slot) {
+      let acted = false;
+      if (mode === 'move') acted = BT.movePiece(activeMatch, sel, gx, gy);
+      else if (mode === 'jetpack') acted = BT.jetpackJump(activeMatch, sel, gx, gy);
+      else if (mode === 'blade' && hitPiece && hitPiece.teamSlot !== sel.teamSlot) acted = BT.bladeStrike(activeMatch, sel, hitPiece);
+      else if (mode === 'tackle' && hitPiece && hitPiece.teamSlot !== sel.teamSlot) acted = BT.tackleTarget(activeMatch, sel, hitPiece);
+      else if (mode === 'scoop') acted = BT.scoopOrSteal(activeMatch, sel, gx, gy);
+      else if (mode === 'throw') acted = BT.throwOrShoot(activeMatch, sel, gx, gy);
+
+      if (acted) {
+        if (SFX) SFX.flip();
+        if (mode !== 'move') activeMatch.actionMode = 'move';
+        updateLiveArenaDOM();
+        return;
+      }
+    }
+
+    // Otherwise: tapping your own warrior selects them; tapping an enemy opens their Trading Card!
+    if (hitPiece && !hitPiece.ko) {
+      if (userTm && hitPiece.teamSlot === userTm.slot) {
+        activeMatch.selectedId = hitPiece.id;
+        activeMatch.actionMode = 'move';
+        updateLiveArenaDOM();
+      } else {
+        openCardModal(hitPiece.id, 'player');
+      }
+    }
+  }
+
   function updateLiveArenaDOM() {
     if (!activeMatch) return;
-    const canvas = document.getElementById('field-canvas');
-    if (canvas) FC.renderMatchCanvas(canvas, activeMatch);
+    if (rendererMode === '3d' && S3D && S3D.checkWebGL()) {
+      const stage = document.getElementById('arena-stage');
+      if (stage) S3D.mount(stage, activeMatch);
+    } else {
+      if (S3D) S3D.unmount();
+      const canvas = document.getElementById('field-canvas');
+      if (canvas) FC.renderMatchCanvas(canvas, activeMatch);
+    }
+    const tac = document.getElementById('tac-controls-wrap');
+    if (tac && activeMatch.isV3) tac.innerHTML = renderTacticalControlsHTML(activeMatch);
     const sb = document.getElementById('live-scoreboard');
     if (sb) sb.innerHTML = renderScoreboardHTML(activeMatch);
     const pbp = document.getElementById('live-pbp');
     if (pbp) {
-      pbp.innerHTML = activeMatch.log.slice(0, 18).map(l => '<div class="pbp-item ' + l.voice + '">B' + l.bout + ' · ' + l.text + '</div>').join('');
+      pbp.innerHTML = activeMatch.log.slice(0, 22).map(l => '<div class="pbp-item ' + l.voice + '">R' + l.bout + ' · ' + l.text + '</div>').join('');
     }
     const clk = document.getElementById('live-clock');
     if (clk) {
-      const pct = Math.min(100, Math.round((activeMatch.boutTicks / activeMatch.ticksPerBout) * 100));
-      clk.textContent = 'BOUT ' + activeMatch.bout + '/4 · ' + pct + '%';
+      if (activeMatch.isV3) {
+        const tm = activeMatch.teams[activeMatch.activeSlot];
+        clk.textContent = 'R' + activeMatch.bout + '/' + activeMatch.maxBouts + ' · ' + (tm ? tm.abbr : '');
+      } else {
+        const pct = Math.min(100, Math.round((activeMatch.boutTicks / activeMatch.ticksPerBout) * 100));
+        clk.textContent = 'BOUT ' + activeMatch.bout + '/4 · ' + pct + '%';
+      }
     }
   }
 
@@ -184,6 +305,7 @@
         </div>
         <div class="top-actions">
           ${Art.leagueImage('logo64', 'top-league-logo', 'Iron Crown Battleball League')}
+          <button class="btn btn-sm" onclick="window.ICBL.openRules()">📖 Rules</button>
           <button class="btn btn-sm" onclick="window.ICBL.toggleAudio()">${SFX && SFX.isMuted() ? '🔇' : '🔊'}</button>
         </div>
       </header>
@@ -207,13 +329,30 @@
 
     if (activeTab === 'play' && activeMatch) {
       updateLiveArenaDOM();
-      const canvas = document.getElementById('field-canvas');
-      if (canvas) {
-        canvas.onclick = (ev) => {
-          const hit = FC.hitTestPiece(canvas, activeMatch, ev.clientX, ev.clientY);
-          if (hit) openCardModal(hit.id, 'player');
+      const stage = document.getElementById('arena-stage');
+      if (stage && rendererMode === '3d' && S3D && S3D.checkWebGL()) {
+        stage.onclick = (ev) => {
+          const res = S3D.handleTap(ev.clientX, ev.clientY);
+          if (res) handleV3BoardTap(res.gx, res.gy, res.piece);
         };
+      } else {
+        const canvas = document.getElementById('field-canvas');
+        if (canvas) {
+          canvas.onclick = (ev) => {
+            if (activeMatch.isV3 && BT) {
+              const rect = canvas.getBoundingClientRect();
+              const gx = Math.floor(((ev.clientX - rect.left) / rect.width) * BT.GRID);
+              const gy = Math.floor(((ev.clientY - rect.top) / rect.height) * BT.GRID);
+              handleV3BoardTap(gx, gy, BT.getPieceAt(activeMatch, gx, gy));
+              return;
+            }
+            const hit = FC.hitTestPiece(canvas, activeMatch, ev.clientX, ev.clientY);
+            if (hit) openCardModal(hit.id, 'player');
+          };
+        }
       }
+    } else if (S3D) {
+      S3D.unmount();
     }
   }
 
@@ -311,11 +450,11 @@
           <div class="arena-wrap">
             <div>
               <div class="canvas-box">
-                <canvas id="field-canvas" width="600" height="600"></canvas>
+                ${rendererMode === '3d' && S3D && S3D.checkWebGL()
+                  ? '<div id="arena-stage" class="arena-stage-3d"></div>'
+                  : '<canvas id="field-canvas" width="600" height="600"></canvas>'}
               </div>
-              <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:4px;">
-                Tap any of the ${activeMatch.pieces.length} players to inspect their Trading Card!
-              </div>
+              <div id="tac-controls-wrap">${activeMatch.isV3 ? renderTacticalControlsHTML(activeMatch) : ''}</div>
             </div>
             <div>
               <div class="scoreboard-4" id="live-scoreboard">${renderScoreboardHTML(activeMatch)}</div>
@@ -325,7 +464,10 @@
                 <button class="btn btn-sm ${simSpeed === 2 ? 'btn-gold' : ''}" onclick="window.ICBL.setSpeed(2)">2x</button>
                 <button class="btn btn-sm ${simSpeed === 4 ? 'btn-gold' : ''}" onclick="window.ICBL.setSpeed(4)">4x</button>
                 <button class="btn btn-sm btn-red" onclick="window.ICBL.skipMatch()">⏭ Skip to End</button>
-                <button class="btn btn-sm" onclick="window.ICBL.toggleViewMode()">${FC.getViewMode && FC.getViewMode() === 'classic' ? '🎮 PS1 3D' : '🗺️ Classic 2D'}</button>
+                ${rendererMode === '3d' && S3D && S3D.checkWebGL()
+                  ? '<button class="btn btn-sm" onclick="window.ICBL.toggleCamera3D()">' + (S3D.getCameraMode() === 'topdown' ? '🎥 3D Action' : '🗺️ Top-Down') + '</button>'
+                  : ''}
+                <button class="btn btn-sm" onclick="window.ICBL.toggleRendererMode()">${rendererMode === '3d' ? '📺 2D View' : '🎮 3D WebGL'}</button>
               </div>
               ${userInMatch && !activeMatch.isCrownClash ? `
                 <div style="margin-bottom:8px;">
@@ -802,6 +944,7 @@
       const podInfo = Sim.getUserCurrentPod(state);
       if (!podInfo.pod) return;
       activeMatch = Sim.createMatch(state, podInfo.pod, { label: podInfo.label, isCrownClash: podInfo.isCrownClash });
+      if (BT) BT.initTacticalMatch(activeMatch);
       simPaused = false;
       if (SFX) SFX.whistle();
       render();
@@ -823,6 +966,85 @@
     },
     togglePause() { simPaused = !simPaused; render(); },
     toggleViewMode() { if (FC && FC.toggleViewMode) FC.toggleViewMode(); render(); },
+    toggleCamera3D() { if (S3D) S3D.toggleCameraMode(); render(); },
+    toggleRendererMode() {
+      if (rendererMode === '3d') { rendererMode = '2d'; if (S3D) S3D.unmount(); }
+      else if (S3D && S3D.checkWebGL()) { rendererMode = '3d'; }
+      render();
+    },
+    selectPiece(pid) {
+      if (!activeMatch) return;
+      activeMatch.selectedId = pid;
+      activeMatch.actionMode = 'move';
+      updateLiveArenaDOM();
+    },
+    setActionMode(mode) {
+      if (!activeMatch) return;
+      activeMatch.actionMode = mode;
+      updateLiveArenaDOM();
+    },
+    endTurn() {
+      if (!activeMatch || !BT) return;
+      BT.endCurrentTurn(activeMatch);
+      updateLiveArenaDOM();
+      if (activeMatch.finished) {
+        stopSimLoop();
+        if (S3D) S3D.unmount();
+        lastBoxScoreMatch = activeMatch;
+        Sim.advanceRound(state, activeMatch);
+        saveGame();
+        render();
+      }
+    },
+    toggleAutoPlay() {
+      if (!activeMatch) return;
+      activeMatch.autoPlay = !activeMatch.autoPlay;
+      updateLiveArenaDOM();
+    },
+    collectCard(pid) {
+      const found = findEntityById(pid, 'player');
+      if (!found || !found.entity) return;
+      if (BP) BP.ensurePlayerV3(found.entity, true);
+      if (!state.collectedCards) state.collectedCards = [];
+      if (!state.collectedCards.includes(pid)) state.collectedCards.push(pid);
+      saveGame();
+      openCardModal(pid, 'player');
+    },
+    openRules() {
+      const modal = document.getElementById('card-modal');
+      const shell = document.getElementById('card-modal-shell');
+      const surges = BP ? BP.allSurges() : [];
+      const stars = BP ? BP.allStars() : [];
+      shell.innerHTML = `
+        <div class="rules-modal">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:16px;color:#FDE047;">📖 BATTLEBALL v3 — HOW TO PLAY</strong>
+            <button class="btn btn-sm btn-gold" onclick="window.ICBL.closeModal()">Close</button>
+          </div>
+          <h3>♟️ Turn-Based 16×16 Tactical Grid</h3>
+          <ul>
+            <li>4 teams take turns (6 rounds; 8 rounds in 1v1 Crown Clash where each team guards 2 goals).</li>
+            <li>Every warrior gets <b>MP (Movement Points)</b> and <b>AP (Action Points)</b> each turn. Tap a warrior, then tap highlighted squares!</li>
+            <li><b>🚀 Jetpack Knight-Jump</b>: Leaps in an L-shape (like a chess knight) over players! Costs 1 Fuel + 1 AP.</li>
+            <li><b>🟡 Three Gold Balls</b> are in play at once! Scoop, pass, or rifle them into any enemy goal with your <b>bladed jai alai cesta</b>.</li>
+          </ul>
+          <h3>🎲 Baldur's Gate d20 Rolls &amp; Cartoon Gore</h3>
+          <ul>
+            <li>Throws, catches, scoops, blade strikes, tackles, saves &amp; jetpack landings roll <b>d20 + Stat Mod vs DC or Armor Class (AC)</b>.</li>
+            <li><b>Nat 20 = CRIT</b> (double damage / auto-goal) · <b>Nat 1 = FUMBLE</b> (dropped ball / stumble).</li>
+            <li><b>⚔️ Blade Hits</b> spray cartoon blood &amp; armor sparks! At <b>0 HP</b>, a warrior is <b>KO'd</b> and stretchered off the field.</li>
+          </ul>
+          <h3>⚡ SURGE Powers (${surges.length} — activate after 2 straight d20 hits, last 3 turns)</h3>
+          <ul>${surges.map(s => '<li><b>' + s.icon + ' ' + s.name + ':</b> ' + s.desc + '</li>').join('')}</ul>
+          <h3>⭐ STAR Perks (${stars.length} — always active)</h3>
+          <ul>${stars.map(s => '<li><b>' + s.icon + ' ' + s.name + ':</b> ' + s.desc + '</li>').join('')}</ul>
+          <div style="text-align:center;margin-top:10px;">
+            <button class="btn btn-gold" onclick="window.ICBL.closeModal()">Got It — Back to Field!</button>
+          </div>
+        </div>
+      `;
+      modal.classList.add('open');
+    },
     setSpeed(sp) { simSpeed = sp; if (activeMatch && !activeMatch.finished) startSimLoop(); render(); },
     skipMatch() {
       if (!activeMatch) return;

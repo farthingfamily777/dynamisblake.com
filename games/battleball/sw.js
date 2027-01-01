@@ -1,5 +1,5 @@
 // BEGIN GENERATED BATTLEBALL ART
-const CACHE_NAME = 'icbl-battleball-v3-ps1-stadiums';
+const CACHE_NAME = 'icbl-battleball-v4-3d-tactics';
 const ART_ASSETS = [
   "./assets/teams/HAM/card-amos-kettering.png",
   "./assets/teams/HAM/card-dutch-rourke.png",
@@ -138,9 +138,9 @@ const ART_ASSETS = [
 // END GENERATED BATTLEBALL ART
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
-  './data/league.js', './data/stadiums.js', './js/audio.js', './js/cards.js',
+  './data/league.js', './data/stadiums.js', './data/powers.js', './vendor/three.min.js', './data/stadiums.js', './js/audio.js', './js/cards.js',
   './js/assets-manifest.js', './js/art.js',
-  './js/sim.js', './js/canvas.js', './js/app.js',
+  './js/sim.js', './js/tactics.js', './js/scene3d.js', './js/canvas.js', './js/app.js',
   ...ART_ASSETS
 ];
 self.addEventListener('install', e => {
