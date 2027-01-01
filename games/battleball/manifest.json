@@ -1,0 +1,17 @@
+{
+  "name": "ICBL Battleball — 4-Team Franchise Sim",
+  "short_name": "Battleball",
+  "description": "24-team 4-goal Battleball franchise sim with 64x64 tabletop grid, collectible trading cards, 100-year lore, and OSN coverage.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1018",
+  "theme_color": "#111927",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='24' fill='%23111927'/%3E%3Crect x='16' y='16' width='96' height='96' rx='10' fill='%231b5e38' stroke='%23D4AF37' stroke-width='5'/%3E%3Ccircle cx='64' cy='64' r='16' fill='%238B4513' stroke='%23F2C94C' stroke-width='4'/%3E%3C/svg%3E",
+      "sizes": "128x128",
+      "type": "image/svg+xml"
+    }
+  ]
+}
