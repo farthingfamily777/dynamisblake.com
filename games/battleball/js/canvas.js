@@ -898,3 +898,780 @@
     }
 
     // West Goal (side 3) & East Goal (side 1) — angled 3D side goals
+    [
+      { side: 3, x: 0, outX: -2.6 },
+      { side: 1, x: 64, outX: 66.6 }
+    ].forEach(sg => {
+      const tm = sideTeam[sg.side];
+      if (!tm) return;
+      const gFar = project(sg.x, 24, 0), gNear = project(sg.x, 40, 0);
+      const tFar = project(sg.x, 24, 3.8), tNear = project(sg.x, 40, 3.8);
+      const bFar = project(sg.outX, 24, 3.2), bNear = project(sg.outX, 40, 3.2);
+      const gbFar = project(sg.outX, 24, 0), gbNear = project(sg.outX, 40, 0);
+
+      // Net polygon
+      ctx.fillStyle = tm.primary + '55';
+      ctx.beginPath();
+      ctx.moveTo(gFar.sx, gFar.sy); ctx.lineTo(tFar.sx, tFar.sy);
+      ctx.lineTo(bFar.sx, bFar.sy); ctx.lineTo(bNear.sx, bNear.sy);
+      ctx.lineTo(gbNear.sx, gbNear.sy); ctx.lineTo(gNear.sx, gNear.sy);
+      ctx.closePath(); ctx.fill();
+
+      // Net mesh
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 5; i++) {
+        const y = 24 + (16 * i) / 6;
+        const p1 = project(sg.x, y, 0), p2 = project(sg.x, y, 3.8), p3 = project(sg.outX, y, 3.2);
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.lineTo(p3.sx, p3.sy); ctx.stroke();
+      }
+
+      // Bright white goalposts & crossbar
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(gFar.sx, gFar.sy); ctx.lineTo(tFar.sx, tFar.sy);
+      ctx.lineTo(tNear.sx, tNear.sy); ctx.lineTo(gNear.sx, gNear.sy);
+      ctx.stroke();
+    });
+  }
+
+  function drawSouthNearGoal(ctx, proj, match) {
+    const sideTeam = {};
+    match.teams.forEach(tm => { tm.goalSides.forEach(s => { sideTeam[s] = tm; }); });
+    const tm = sideTeam[2];
+    if (!tm) return;
+    const { project } = proj;
+    const gl = project(24, 64, 0), gr = project(40, 64, 0);
+    const tl = project(24, 64, 2.2), tr = project(40, 64, 2.2);
+    // Low translucent foreground goalposts so South goal is unmistakable without blocking players
+    ctx.save();
+    ctx.globalAlpha = 0.78;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(gl.sx, gl.sy); ctx.lineTo(tl.sx, tl.sy);
+    ctx.lineTo(tr.sx, tr.sy); ctx.lineTo(gr.sx, gr.sy);
+    ctx.stroke();
+    ctx.strokeStyle = tm.primary;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(gl.sx, gl.sy); ctx.lineTo(gr.sx, gr.sy);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ==================== CHUNKY PS1 LOW-POLY PLAYER SPRITE ====================
+  function drawPS1Player(ctx, pc, tm, pt, isFeatured, tick) {
+    const s = pt.scale; // ~5.1px/tile far, ~9.2px/tile near
+    const sx = pt.sx;
+    const sy = pt.sy;
+    const isGoalie = pc.pos === 'G';
+    const h = s * (isGoalie ? 5.3 : 4.85);
+    const w = s * (isGoalie ? 3.5 : 3.15);
+
+    // Stride animation phase
+    const stride = Math.sin(tick * 0.75 + pc.teamSlot * 1.7 + (pc.player.num || 0)) * (s * 0.35);
+
+    // 1. Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + s * 0.15, w * 0.52, w * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. ON FIRE ring
+    if (tm.onFire) {
+      ctx.strokeStyle = '#FF6B00';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + s * 0.1, w * 0.72, w * 0.32, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 3. Iconic PS1 NCAA Glowing Cyan-Blue Star under featured/ball carrier!
+    if (isFeatured) {
+      const pulse = 1 + Math.sin(tick * 0.45) * 0.08;
+      const starR = w * 0.92 * pulse;
+      // Outer cyan glow
+      const glow = ctx.createRadialGradient(sx, sy + s * 0.1, 2, sx, sy + s * 0.1, starR * 1.15);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
+      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + s * 0.1, starR * 1.15, starR * 0.52, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flat perspective 5-point star
+      drawStar5(ctx, sx, sy + s * 0.12, starR, starR * 0.44, '#38BDF8', '#E0F2FE', 0.45);
+      drawStar5(ctx, sx, sy + s * 0.12, starR * 0.55, starR * 0.24, '#FFFFFF', null, 0.45);
+    }
+
+    // Pants color: choose high-contrast light/secondary against green grass
+    const pantsCol = hexLuminance(tm.secondary) > 0.45 ? tm.secondary : '#F1F5F9';
+    const jerseyCol = tm.primary || '#E11D48';
+    const trimCol = tm.accent || tm.secondary || '#FDE047';
+    const numCol = hexLuminance(jerseyCol) > 0.62 ? '#0F172A' : '#FFFFFF';
+    const numOutline = hexLuminance(jerseyCol) > 0.62 ? '#FFFFFF' : '#090D16';
+
+    // 4. Cleats & Legs (chunky PS1 blocks)
+    const legW = w * 0.22;
+    const legH = h * 0.26;
+    const hipY = sy - legH;
+    // Left leg
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(sx - w * 0.30, sy - s * 0.38 + stride * 0.35, legW, s * 0.38);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(sx - w * 0.28, sy - legH * 0.55 + stride * 0.25, legW * 0.85, legH * 0.35);
+    ctx.fillStyle = pantsCol;
+    ctx.fillRect(sx - w * 0.32, hipY, legW * 1.15, legH * 0.58);
+    // Right leg
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(sx + w * 0.08, sy - s * 0.38 - stride * 0.35, legW, s * 0.38);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(sx + w * 0.10, sy - legH * 0.55 - stride * 0.25, legW * 0.85, legH * 0.35);
+    ctx.fillStyle = pantsCol;
+    ctx.fillRect(sx + w * 0.04, hipY, legW * 1.15, legH * 0.58);
+    // Waist / belt
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(sx - w * 0.33, hipY - h * 0.04, w * 0.66, h * 0.06);
+
+    // 5. Broad Low-Poly Shoulder-Padded Jersey Torso (trapezoid)
+    const shY = sy - h * 0.76;
+    const waistY = hipY - h * 0.02;
+    ctx.beginPath();
+    ctx.moveTo(sx - w * 0.50, shY);
+    ctx.lineTo(sx + w * 0.50, shY);
+    ctx.lineTo(sx + w * 0.34, waistY);
+    ctx.lineTo(sx - w * 0.34, waistY);
+    ctx.closePath();
+    ctx.fillStyle = jerseyCol;
+    ctx.fill();
+    // Faceted low-poly side shading
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(sx + w * 0.12, shY);
+    ctx.lineTo(sx + w * 0.50, shY);
+    ctx.lineTo(sx + w * 0.34, waistY);
+    ctx.lineTo(sx + w * 0.10, waistY);
+    ctx.closePath();
+    ctx.fill();
+    // Bright top shoulder pad highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.24)';
+    ctx.fillRect(sx - w * 0.46, shY, w * 0.92, h * 0.07);
+    // Shoulder stripes
+    ctx.fillStyle = trimCol;
+    ctx.fillRect(sx - w * 0.49, shY + h * 0.06, w * 0.14, h * 0.12);
+    ctx.fillRect(sx + w * 0.35, shY + h * 0.06, w * 0.14, h * 0.12);
+    // Crisp dark outline (high contrast for readability!)
+    ctx.strokeStyle = tm.isUser ? '#FFFFFF' : '#0B1120';
+    ctx.lineWidth = tm.isUser ? 1.5 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(sx - w * 0.50, shY);
+    ctx.lineTo(sx + w * 0.50, shY);
+    ctx.lineTo(sx + w * 0.34, waistY);
+    ctx.lineTo(sx - w * 0.34, waistY);
+    ctx.closePath();
+    ctx.stroke();
+
+    // 6. Blocky Arms
+    ctx.fillStyle = '#D6A47C';
+    ctx.fillRect(sx - w * 0.58, shY + h * 0.12, w * 0.14, h * 0.24);
+    ctx.fillRect(sx + w * 0.44, shY + h * 0.12, w * 0.14, h * 0.24);
+
+    // 7. BIG CRISP JERSEY NUMBER (the signature PS1 NCAA Football detail!)
+    const numStr = String(pc.player && pc.player.num !== undefined ? pc.player.num : 0);
+    const numFont = Math.max(8, Math.round(h * 0.31));
+    ctx.font = '900 ' + numFont + 'px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = numOutline;
+    ctx.strokeText(numStr, sx, (shY + waistY) * 0.52);
+    ctx.fillStyle = numCol;
+    ctx.fillText(numStr, sx, (shY + waistY) * 0.52);
+
+    // 8. Chunky Football Helmet
+    const helmR = w * 0.26;
+    const helmY = shY - helmR * 0.72;
+    ctx.fillStyle = isGoalie ? trimCol : jerseyCol;
+    ctx.beginPath();
+    ctx.arc(sx, helmY, helmR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0B1120';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // Center helmet stripe
+    ctx.fillStyle = isGoalie ? jerseyCol : trimCol;
+    ctx.fillRect(sx - helmR * 0.18, helmY - helmR * 0.92, helmR * 0.36, helmR * 1.45);
+    // Specular pixel gleam
+    ctx.fillStyle = 'rgba(255,255,255,0.65)';
+    ctx.fillRect(sx - helmR * 0.55, helmY - helmR * 0.55, helmR * 0.32, helmR * 0.26);
+    // Goalie metallic cage indicator
+    if (isGoalie) {
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(sx - helmR * 0.55, helmY + helmR * 0.05, helmR * 1.1, helmR * 0.55);
+    }
+
+    // 9. Tucked ball if carrier
+    if (pc.hasBall) {
+      const bx = sx + w * 0.44;
+      const by = shY + h * 0.26;
+      ctx.fillStyle = '#7C3F14';
+      ctx.beginPath();
+      ctx.ellipse(bx, by, s * 0.65, s * 0.44, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+
+    // 10. Stunned stars
+    if (pc.stun > 0) {
+      ctx.fillStyle = '#FDE047';
+      ctx.font = 'bold ' + Math.max(9, Math.round(s * 1.5)) + 'px monospace';
+      ctx.fillText('★', sx + Math.sin(tick * 0.8) * w * 0.35, helmY - helmR * 1.4);
+    }
+
+    // 11. NCAA 2000 Black-Box Label under featured player's glowing star ("ST NO.9")
+    if (isFeatured) {
+      const lbl = posLabel(pc.pos) + ' NO.' + numStr;
+      const fSize = Math.max(10, Math.round(s * 1.35));
+      ctx.font = 'bold ' + fSize + 'px monospace';
+      const tw = ctx.measureText(lbl).width + 10;
+      const th = fSize + 5;
+      const ly = sy + s * 0.45;
+      ctx.fillStyle = 'rgba(5, 10, 20, 0.90)';
+      ctx.fillRect(sx - tw * 0.5, ly, tw, th);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(sx - tw * 0.5, ly, tw, th);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, sx, ly + th * 0.54);
+    }
+
+    // Store hit box for tap-to-inspect Trading Card
+    lastHitBoxes.push({
+      pc,
+      sx,
+      syTop: helmY - helmR - 4,
+      syBot: sy + 6,
+      halfW: Math.max(14, w * 0.72)
+    });
+  }
+
+  // ==================== 90s EA-STYLE BEVEL SCOREBOARD HUD ====================
+  function drawPS1ScoreboardHUD(ctx, W, H, match, stadium) {
+    const pad = 10;
+    const boxW = Math.min(182, Math.round(W * 0.315));
+    const hdrH = 22;
+    const rowH = 18;
+    const ftrH = 17;
+    const rows = match.teams.length;
+    const boxH = hdrH + rows * rowH + ftrH;
+
+    // Outer drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    ctx.fillRect(pad + 3, pad + 3, boxW, boxH);
+
+    // 1. Royal Blue Beveled Header Bar (OSN | B1 | 2:35)
+    const hg = ctx.createLinearGradient(0, pad, 0, pad + hdrH);
+    hg.addColorStop(0, '#2563EB');
+    hg.addColorStop(1, '#1E3A8A');
+    ctx.fillStyle = hg;
+    ctx.fillRect(pad, pad, boxW, hdrH);
+    // 3D Bevel border
+    ctx.strokeStyle = '#93C5FD';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + hdrH); ctx.lineTo(pad, pad); ctx.lineTo(pad + boxW, pad);
+    ctx.stroke();
+    ctx.strokeStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.moveTo(pad + boxW, pad); ctx.lineTo(pad + boxW, pad + hdrH); ctx.lineTo(pad, pad + hdrH);
+    ctx.stroke();
+
+    // Mini OSN retro broadcast bug
+    ctx.fillStyle = '#DC2626';
+    ctx.fillRect(pad + 4, pad + 4, 30, hdrH - 8);
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pad + 4, pad + 4, 30, hdrH - 8);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('OSN', pad + 19, pad + hdrH * 0.52);
+
+    // Bout number
+    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('B' + match.bout, pad + 40, pad + hdrH * 0.54);
+
+    // Countdown game clock (formatted M:SS from ticks remaining in bout)
+    const ticksLeft = Math.max(0, (match.ticksPerBout || 52) - (match.boutTicks || 0));
+    const secs = Math.ceil(ticksLeft * 3.45);
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    const clockStr = mins + ':' + (rem < 10 ? '0' + rem : rem);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(clockStr, pad + boxW - 7, pad + hdrH * 0.54);
+
+    // 2. Team Score Rows
+    match.teams.forEach((tm, idx) => {
+      const ry = pad + hdrH + idx * rowH;
+      ctx.fillStyle = tm.isUser ? 'rgba(18, 34, 68, 0.94)' : 'rgba(8, 14, 28, 0.88)';
+      ctx.fillRect(pad, ry, boxW, rowH);
+      // Thin separator
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(pad, ry + rowH - 1, boxW, 1);
+      // Team color swatch bar
+      ctx.fillStyle = tm.primary;
+      ctx.fillRect(pad + 3, ry + 3, 5, rowH - 6);
+      // Team abbreviation
+      ctx.fillStyle = tm.isUser ? '#FDE047' : '#F8FAFC';
+      ctx.font = 'bold 12px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(tm.abbr + (tm.onFire ? '🔥' : ''), pad + 12, ry + rowH * 0.54);
+      // Score
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(String(tm.goals), pad + boxW - 7, ry + rowH * 0.54);
+    });
+
+    // 3. Bottom Blue Bevel Strip (Stadium Name!)
+    const fy = pad + hdrH + rows * rowH;
+    const fg = ctx.createLinearGradient(0, fy, 0, fy + ftrH);
+    fg.addColorStop(0, '#1D4ED8');
+    fg.addColorStop(1, '#1E3A8A');
+    ctx.fillStyle = fg;
+    ctx.fillRect(pad, fy, boxW, ftrH);
+    ctx.strokeStyle = '#93C5FD';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(pad + 0.5, fy + 0.5, boxW - 1, ftrH - 1);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 9.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const stShort = (stadium.name || 'ICBL SQUARE').toUpperCase().slice(0, 22);
+    ctx.fillText(stShort, pad + boxW * 0.5, fy + ftrH * 0.54);
+
+    // Outer crisp frame
+    ctx.strokeStyle = '#60A5FA';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(pad, pad, boxW, boxH);
+  }
+
+  // ==================== PRE-GAME / STADIUM INTRO LOWER-THIRD ====================
+  function drawStadiumTitleCard(ctx, W, H, stadium, match) {
+    // Show briefly at the start of Bout 1 (first 16 ticks)
+    if (match.totalTicks > 16) return;
+    const alpha = match.totalTicks <= 10 ? 0.94 : Math.max(0, 0.94 * (1 - (match.totalTicks - 10) / 6));
+    if (alpha <= 0.02) return;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const cw = Math.min(W * 0.84, 420);
+    const ch = 44;
+    const cx = (W - cw) * 0.5;
+    const cy = H - ch - 18;
+
+    const bg = ctx.createLinearGradient(cx, cy, cx, cy + ch);
+    bg.addColorStop(0, '#1E3A8A');
+    bg.addColorStop(1, '#0B132B');
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx, cy, cw, ch);
+    ctx.strokeStyle = '#60A5FA';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx, cy, cw, ch);
+
+    // Gold accent bar
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(cx, cy, 6, ch);
+
+    ctx.fillStyle = '#FDE047';
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🏟️ ' + stadium.name.toUpperCase(), W * 0.5 + 3, cy + 15);
+
+    ctx.fillStyle = '#E2E8F0';
+    ctx.font = 'bold 10px monospace';
+    const sub = stadium.city.toUpperCase() + '  •  ' + (match.isCrownClash ? 'CROWN CLASH FINAL' : match.teams.map(t => t.abbr).join(' vs '));
+    ctx.fillText(sub, W * 0.5 + 3, cy + 32);
+    ctx.restore();
+  }
+
+  // ==================== MAIN PS1 3D RENDERER ====================
+  function renderPS1MatchCanvas(canvas, match) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.imageSmoothingEnabled = true;
+    canvas.style.imageRendering = 'auto';
+
+    // Smooth camera pan toward ball
+    const targetCamX = match.ball ? match.ball.x : 32;
+    camX = camX + (targetCamX - camX) * 0.25;
+    const proj = makeProjector(W, H, camX);
+    const { project, yFar } = proj;
+
+    const stadium = Stadiums ? Stadiums.getStadiumForMatch(match) : {
+      teamId: 'GSX', name: 'Southspan Park', city: 'Twinbridge', banner: 'SOUTHSPAN PARK',
+      sky: 'day', turf: 'checker', turfA: '#23863F', turfB: '#1B6D32',
+      wall: '#146B32', wallTrim: '#F5F1E3', seats: ['#1C8C43', '#F5F1E3'],
+      crowdColors: ['#22C55E', '#F5F1E3', '#FACC15'], crowdDensity: 0.9, prop: 'bridge', lights: false
+    };
+
+    const wallH = Math.round(H * 0.042);
+    const standH = Math.round(H * 0.115);
+    const yStandTop = yFar - wallH - standH;
+
+    // 1. Sky + Signature Stadium Props + Floodlights
+    drawSkyAndBackdrop(ctx, W, H, yStandTop, stadium, match.totalTicks || 0);
+
+    // 2. 3D Stadium Bowl (Crowds, Side Stands, Far Wall & Banners)
+    drawStadiumBowl(ctx, W, H, proj, stadium, !!match.isCrownClash);
+
+    // 3. Perspective Turf + Yard Lines + Hash Marks + Midfield Emblem
+    drawPerspectiveTurf(ctx, W, H, proj, stadium, match);
+
+    // 4. 4 Goal Creases + Far North, West, East 3D Goals
+    drawCreasesAndFarGoals(ctx, proj, match);
+
+    // 5. Pass trails on turf
+    (match.effects || []).forEach(ef => {
+      if (ef.type === 'pass') {
+        const p1 = project(ef.x1, ef.y1, 1.4);
+        const p2 = project(ef.x2, ef.y2, 1.4);
+        ctx.strokeStyle = ef.color || '#FDE047';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+
+    // Determine featured player for the iconic glowing cyan-blue star:
+    // Priority: ball carrier -> closest user team outfielder to ball -> closest player to ball
+    let featuredId = null;
+    const carrier = match.pieces.find(p => p.hasBall);
+    if (carrier) {
+      featuredId = carrier.id;
+    } else if (match.ball) {
+      const userPieces = match.pieces.filter(p => match.teams[p.teamSlot] && match.teams[p.teamSlot].isUser);
+      const pool = userPieces.length ? userPieces : match.pieces;
+      let best = null, bestD = 999;
+      pool.forEach(p => {
+        const d = Math.hypot(p.x - match.ball.x, p.y - match.ball.y);
+        if (d < bestD) { bestD = d; best = p; }
+      });
+      if (best) featuredId = best.id;
+    }
+
+    // 6. Depth-sorted Players + Loose Ball (Painter's Algorithm: far y -> near y)
+    lastHitBoxes = [];
+    const drawables = match.pieces.map(pc => ({ kind: 'piece', y: pc.y, pc }));
+    if (match.ball && !carrier) {
+      drawables.push({ kind: 'ball', y: match.ball.y });
+    }
+    drawables.sort((a, b) => a.y - b.y);
+
+    drawables.forEach(item => {
+      if (item.kind === 'piece') {
+        const pc = item.pc;
+        const tm = match.teams[pc.teamSlot];
+        if (!tm) return;
+        const pt = project(pc.x, pc.y, 0);
+        drawPS1Player(ctx, pc, tm, pt, pc.id === featuredId, match.totalTicks || 0);
+      } else {
+        // Loose / in-flight ball ("The Stone")
+        const bGround = project(match.ball.x, match.ball.y, 0);
+        const bAir = project(match.ball.x, match.ball.y, 1.3);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.ellipse(bGround.sx, bGround.sy, bGround.scale * 0.9, bGround.scale * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7C3F14';
+        ctx.beginPath();
+        ctx.ellipse(bAir.sx, bAir.sy, bAir.scale * 0.85, bAir.scale * 0.62, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FDE047';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+    });
+
+    // 7. Near South Goalposts (foreground frame)
+    drawSouthNearGoal(ctx, proj, match);
+
+    // 8. Floating Arcade Popups (GOAL!, CRUSH!, SAVE!, ON FIRE!)
+    (match.effects || []).forEach(ef => {
+      if (!ef.text) return;
+      const ep = project(ef.x, ef.y, 5.2);
+      const fSize = Math.max(14, Math.round(ep.scale * 2.5));
+      ctx.font = '900 ' + fSize + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#000000';
+      ctx.strokeText(ef.text, ep.sx, ep.sy);
+      ctx.fillStyle = ef.type === 'goal' ? '#FDE047' : ef.type === 'fire' ? '#FF6B00' : '#FFFFFF';
+      ctx.fillText(ef.text, ep.sx, ep.sy);
+    });
+
+    // 9. Blocky Blue 90s EA-Style Bevel Scoreboard HUD (top-left)
+    drawPS1ScoreboardHUD(ctx, W, H, match, stadium);
+
+    // 10. Pre-game Stadium Title Card (first ~16 ticks)
+    drawStadiumTitleCard(ctx, W, H, stadium, match);
+  }
+
+  // ==================== CLASSIC 2D SNES TABLETOP RENDERER ====================
+  function renderClassicMatchCanvas(canvas, match) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+    const tile = W / 64;
+    ctx.imageSmoothingEnabled = false;
+    canvas.style.imageRendering = 'pixelated';
+    const field = Art ? Art.load(Art.league('field')) : null;
+
+    if (field) {
+      ctx.drawImage(field, 0, 0, W, H);
+      if (match.isCrownClash) {
+        ctx.strokeStyle = '#F2C94C';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(2, 2, W - 4, H - 4);
+      }
+    } else {
+      for (let gx = 0; gx < 64; gx += 8) {
+        for (let gy = 0; gy < 64; gy += 8) {
+          const dark = ((gx / 8) + (gy / 8)) % 2 === 0;
+          ctx.fillStyle = match.isCrownClash ? (dark ? '#174d33' : '#1b5a3c') : (dark ? '#185432' : '#1e633b');
+          ctx.fillRect(gx * tile, gy * tile, 8 * tile, 8 * tile);
+        }
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 64; i += 4) {
+        ctx.beginPath(); ctx.moveTo(i * tile, 0); ctx.lineTo(i * tile, H); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i * tile); ctx.lineTo(W, i * tile); ctx.stroke();
+      }
+      ctx.strokeStyle = match.isCrownClash ? '#F2C94C' : '#94A3B8';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(32 * tile, 32 * tile, 7 * tile, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 32 * tile); ctx.lineTo(W, 32 * tile);
+      ctx.moveTo(32 * tile, 0); ctx.lineTo(32 * tile, H);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.stroke();
+
+      ctx.fillStyle = match.isCrownClash ? 'rgba(242,201,76,0.22)' : 'rgba(255,255,255,0.12)';
+      ctx.font = 'bold ' + Math.round(tile * 3.2) + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(match.isCrownClash ? '👑' : 'ICBL', 32 * tile, 32 * tile);
+    }
+
+    const sideTeam = {};
+    match.teams.forEach(tm => { tm.goalSides.forEach(s => { sideTeam[s] = tm; }); });
+
+    const goalSpecs = [
+      { side: 0, x: 24, y: 0,  w: 16, h: 2.6, cx: 22, cy: 0,  cw: 20, ch: 7, lx: 32, ly: 5.5 },
+      { side: 1, x: 61.4, y: 24, w: 2.6, h: 16, cx: 57, cy: 22, cw: 7, ch: 20, lx: 58.5, ly: 32 },
+      { side: 2, x: 24, y: 61.4, w: 16, h: 2.6, cx: 22, cy: 57, cw: 20, ch: 7, lx: 32, ly: 58.5 },
+      { side: 3, x: 0,  y: 24, w: 2.6, h: 16, cx: 0,  cy: 22, cw: 7, ch: 20, lx: 5.5, ly: 32 }
+    ];
+
+    goalSpecs.forEach(g => {
+      const tm = sideTeam[g.side];
+      if (!tm) return;
+      if (field) {
+        const bars = [
+          [23, 7, 18, 1.2],
+          [55.8, 23, 1.2, 18],
+          [23, 55.8, 18, 1.2],
+          [7, 23, 1.2, 18]
+        ][g.side];
+        ctx.fillStyle = tm.primary;
+        ctx.fillRect(bars[0] * tile, bars[1] * tile, bars[2] * tile, bars[3] * tile);
+        ctx.strokeStyle = '#18141D';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bars[0] * tile, bars[1] * tile, bars[2] * tile, bars[3] * tile);
+      } else {
+        ctx.fillStyle = tm.primary + '33';
+        ctx.fillRect(g.cx * tile, g.cy * tile, g.cw * tile, g.ch * tile);
+        ctx.strokeStyle = tm.primary;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(g.cx * tile, g.cy * tile, g.cw * tile, g.ch * tile);
+        ctx.fillStyle = tm.primary;
+        ctx.fillRect(g.x * tile, g.y * tile, g.w * tile, g.h * tile);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(g.x * tile, g.y * tile, g.w * tile, g.h * tile);
+      }
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold ' + Math.round(tile * 2.3) + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tag = tm.abbr + (tm.onFire ? '🔥' : '');
+      if (field) {
+        const offsets = [[18, 8], [56, 18], [46, 56], [8, 46]][g.side];
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#18141D';
+        ctx.strokeText(tag, offsets[0] * tile, offsets[1] * tile);
+        ctx.fillText(tag, offsets[0] * tile, offsets[1] * tile);
+      } else {
+        ctx.fillText(tag, g.lx * tile, g.ly * tile);
+      }
+    });
+
+    (match.effects || []).forEach(ef => {
+      if (ef.type === 'pass') {
+        ctx.strokeStyle = ef.color || '#F2C94C';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(ef.x1 * tile, ef.y1 * tile);
+        ctx.lineTo(ef.x2 * tile, ef.y2 * tile);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    });
+
+    match.pieces.forEach(pc => {
+      const tm = match.teams[pc.teamSlot];
+      const px = pc.x * tile;
+      const py = pc.y * tile;
+      const r = pc.pos === 'G' ? tile * 1.85 : tile * 1.55;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.beginPath(); ctx.ellipse(px, py + r * 0.7, r, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+
+      if (tm.onFire) {
+        ctx.strokeStyle = '#FF6B00'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(px, py, r + 3.5, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (pc.hasBall) {
+        ctx.strokeStyle = '#FDE047'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(px, py, r + 2.5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      const host = match.teams.find(t => t.isUser) || match.teams[0];
+      const opponents = match.teams.filter(t => t !== host);
+      const home = tm === host || opponents.indexOf(tm) % 2 === 1;
+      const a = Art ? Art.team(tm.id) : {};
+      const sprite = Art ? (Art.load(home ? a.home : a.away) || Art.load(home ? a.away : a.home)) : null;
+      if (sprite) {
+        ctx.fillStyle = tm.primary;
+        ctx.beginPath(); ctx.ellipse(px, py + r * .65, r * 1.05, r * .5, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = pc.stun > 0 ? '#EF4444' : (tm.isUser ? '#FFFFFF' : '#18141D');
+        ctx.lineWidth = tm.isUser ? 2.5 : 1.6;
+        ctx.stroke();
+
+        const size = Math.round(tile * (pc.pos === 'G' ? 4.25 : 4));
+        ctx.drawImage(sprite, Math.round(px - size / 2), Math.round(py - size / 2), size, size);
+
+        const bx = px + size * .27;
+        const by = py + size * .3;
+        ctx.fillStyle = '#18141D'; ctx.fillRect(bx - 6, by - 6, 12, 12);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(pc.pos, bx, by + .5);
+        return;
+      }
+
+      ctx.fillStyle = tm.primary;
+      ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = pc.stun > 0 ? '#EF4444' : (tm.isUser ? '#FFFFFF' : tm.secondary);
+      ctx.lineWidth = tm.isUser ? 2.5 : 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold ' + Math.round(tile * 1.75) + 'px monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(pc.pos, px, py + 0.5);
+    });
+
+    const bx = match.ball.x * tile + 4;
+    const by = match.ball.y * tile - 4;
+    ctx.fillStyle = '#7C3F14';
+    ctx.beginPath(); ctx.arc(bx, by, tile * 0.95, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FDE047'; ctx.lineWidth = 1.6; ctx.stroke();
+
+    (match.effects || []).forEach(ef => {
+      if (!ef.text) return;
+      ctx.font = 'bold ' + Math.round(tile * 2.8) + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(ef.text, ef.x * tile + 1.5, ef.y * tile + 1.5);
+      ctx.fillStyle = ef.type === 'goal' ? '#FDE047' : ef.type === 'fire' ? '#FF6B00' : '#FFFFFF';
+      ctx.fillText(ef.text, ef.x * tile, ef.y * tile);
+    });
+  }
+
+  // ==================== DISPATCHER + HIT TESTING ====================
+  function renderMatchCanvas(canvas, match) {
+    if (!canvas || !match) return;
+    lastCanvas = canvas;
+    lastMatch = match;
+    if (viewMode === 'classic') {
+      renderClassicMatchCanvas(canvas, match);
+    } else {
+      renderPS1MatchCanvas(canvas, match);
+    }
+  }
+
+  function hitTestPiece(canvas, match, clientX, clientY) {
+    if (!canvas || !match) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (viewMode === 'ps1' && lastHitBoxes.length) {
+      const cx = ((clientX - rect.left) / rect.width) * canvas.width;
+      const cy = ((clientY - rect.top) / rect.height) * canvas.height;
+      // Iterate front-to-back (reverse of depth-sorted render order)
+      for (let i = lastHitBoxes.length - 1; i >= 0; i--) {
+        const b = lastHitBoxes[i];
+        if (Math.abs(cx - b.sx) <= b.halfW && cy >= b.syTop && cy <= b.syBot) {
+          return b.pc;
+        }
+      }
+      // Fallback: nearest center within 26px
+      let best = null, bestD = 26;
+      for (let i = lastHitBoxes.length - 1; i >= 0; i--) {
+        const b = lastHitBoxes[i];
+        const midY = (b.syTop + b.syBot) * 0.5;
+        const d = Math.hypot(cx - b.sx, cy - midY);
+        if (d < bestD) { bestD = d; best = b.pc; }
+      }
+      return best;
+    }
+
+    const gx = ((clientX - rect.left) / rect.width) * 64;
+    const gy = ((clientY - rect.top) / rect.height) * 64;
+    let best = null, bestD = 4.2;
+    for (const pc of match.pieces) {
+      const d = Math.hypot(pc.x - gx, pc.y - gy);
+      if (d < bestD) { bestD = d; best = pc; }
+    }
+    return best;
+  }
+
+  const FieldCanvas = { renderMatchCanvas, hitTestPiece, getViewMode, setViewMode, toggleViewMode };
+  if (typeof module !== 'undefined' && module.exports) module.exports = FieldCanvas;
+  else global.FieldCanvas = FieldCanvas;
+})(typeof window !== 'undefined' ? window : globalThis);
