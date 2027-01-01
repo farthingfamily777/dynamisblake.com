@@ -305,16 +305,16 @@
       view.innerHTML = `
         <div class="card">
           <div class="card-title">
-            <span class="art-label">${activeMatch.isCrownClash ? (crownArt(true) || '👑 ') : '🏟️ '}${activeMatch.label}</span>
-            <span id="live-clock" style="font-family:monospace;">BOUT ${activeMatch.bout}/4</span>
+            <span class="art-label">${activeMatch.isCrownClash ? (crownArt(true) || '👑 ') : '🏟️ '}${activeMatch.label}${window.BattleStadiums ? ' · ' + window.BattleStadiums.getStadiumForMatch(activeMatch).name : ''}</span>
+            <span id="live-clock" style="font-family:monospace;white-space:nowrap;flex-shrink:0;font-size:11px;">BOUT ${activeMatch.bout}/4</span>
           </div>
           <div class="arena-wrap">
             <div>
               <div class="canvas-box">
-                <canvas id="field-canvas" width="512" height="512"></canvas>
+                <canvas id="field-canvas" width="600" height="600"></canvas>
               </div>
               <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:4px;">
-                Tap any of the ${activeMatch.pieces.length} pieces on the 64×64 grid to inspect their Trading Card!
+                Tap any of the ${activeMatch.pieces.length} players to inspect their Trading Card!
               </div>
             </div>
             <div>
@@ -325,6 +325,7 @@
                 <button class="btn btn-sm ${simSpeed === 2 ? 'btn-gold' : ''}" onclick="window.ICBL.setSpeed(2)">2x</button>
                 <button class="btn btn-sm ${simSpeed === 4 ? 'btn-gold' : ''}" onclick="window.ICBL.setSpeed(4)">4x</button>
                 <button class="btn btn-sm btn-red" onclick="window.ICBL.skipMatch()">⏭ Skip to End</button>
+                <button class="btn btn-sm" onclick="window.ICBL.toggleViewMode()">${FC.getViewMode && FC.getViewMode() === 'classic' ? '🎮 PS1 3D' : '🗺️ Classic 2D'}</button>
               </div>
               ${userInMatch && !activeMatch.isCrownClash ? `
                 <div style="margin-bottom:8px;">
@@ -821,6 +822,7 @@
       render();
     },
     togglePause() { simPaused = !simPaused; render(); },
+    toggleViewMode() { if (FC && FC.toggleViewMode) FC.toggleViewMode(); render(); },
     setSpeed(sp) { simSpeed = sp; if (activeMatch && !activeMatch.finished) startSimLoop(); render(); },
     skipMatch() {
       if (!activeMatch) return;
