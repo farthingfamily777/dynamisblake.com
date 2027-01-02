@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Casa O'Faydin — Family Pilgrim Adventure</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="big-text">
+  <!-- TITLE & HERO MAKER SCREEN -->
+  <div id="title-screen" class="screen active" role="main">
+    <div class="title-card">
+      <div class="title-badge">FAMILY EDITION · ALL AGES</div>
+      <h1 class="game-title">Casa O'Faydin</h1>
+      <p class="game-subtitle">Wander like a pilgrim. Meet kind neighbors. Zap silly Spark-Bugs.</p>
+
+      <div class="hero-maker">
+        <div class="hero-preview-box">
+          <canvas id="hero-preview-canvas" width="128" height="128" aria-label="Your Pilgrim portrait"></canvas>
+          <div id="hero-name-display" class="hero-name-tag">Pip the Pilgrim</div>
+        </div>
+
+        <div class="hero-controls">
+          <div class="maker-row">
+            <span class="maker-label">Path:</span>
+            <div class="btn-group" id="class-picker">
+              <button type="button" class="pill-btn active" data-class="mage">Mage</button>
+              <button type="button" class="pill-btn" data-class="thief">Thief</button>
+              <button type="button" class="pill-btn" data-class="warrior">Warrior</button>
+            </div>
+          </div>
+          <div class="maker-row">
+            <span class="maker-label">Look:</span>
+            <div class="btn-group">
+              <button type="button" class="pill-btn" id="btn-skin">Skin</button>
+              <button type="button" class="pill-btn" id="btn-hair">Hair</button>
+              <button type="button" class="pill-btn" id="btn-hat">Hat</button>
+              <button type="button" class="pill-btn" id="btn-outfit">Cloak</button>
+            </div>
+          </div>
+          <div class="maker-row">
+            <button type="button" class="pill-btn" id="btn-random-hero">Shuffle Hero</button>
+            <button type="button" class="pill-btn" id="btn-title-bigtext">Big Text: ON</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="btn-start-game" class="primary-play-btn">Play Casa O'Faydin</button>
+      <div class="credit-line">Farthing Finds Trading Company · Gentle Play (Coins are never lost)</div>
+    </div>
+  </div>
+
+  <!-- MAIN GAME SCREEN -->
+  <div id="game-screen" class="screen">
+    <!-- TOP HUD BAR (separate non-overlapping boxes) -->
+    <header class="hud-top" aria-label="Game status">
+      <div class="hud-box hud-stats">
+        <div class="stat-chip" id="hud-hearts" title="Hearts">❤️❤️❤️❤️❤️</div>
+        <div class="stat-chip" id="hud-coins" title="Coins">🪙 25</div>
+        <div class="stat-chip" id="hud-zone">Town Square</div>
+      </div>
+      <div class="hud-box hud-tools">
+        <button type="button" class="hud-btn" id="btn-quests" aria-label="Quests">Quests <span id="quest-badge" class="badge">0/5</span></button>
+        <button type="button" class="hud-btn" id="btn-light" aria-label="Toggle Lantern and Time of Day">Light: Day</button>
+        <button type="button" class="hud-btn" id="btn-music" aria-label="Toggle Music">Music: ON</button>
+        <button type="button" class="hud-btn" id="btn-bigtext" aria-label="Toggle Big Text">Big Text</button>
+      </div>
+    </header>
+
+    <!-- 3-STEP TUTORIAL BOX (in its own row, never overlaps controls) -->
+    <div id="tutorial-bar" class="tutorial-bar" role="status">
+      <span id="tutorial-step-badge" class="step-pill">Tip 1 of 3</span>
+      <span id="tutorial-text" class="tutorial-text">Walk around! Tap the arrows or use WASD.</span>
+      <button type="button" id="btn-skip-tutorial" class="mini-close-btn">Hide</button>
+    </div>
+
+    <!-- MAIN PLAYFIELD VIEWPORT -->
+    <div class="viewport-wrap" id="viewport-wrap">
+      <canvas id="game-canvas" width="640" height="400"></canvas>
+      <!-- Mini-map in top-right of canvas area -->
+      <canvas id="minimap-canvas" width="120" height="120" aria-label="Town map"></canvas>
+      <!-- Target prompt box at bottom-center of canvas -->
+      <div id="target-prompt" class="target-prompt hidden"></div>
+      <!-- Toast banner for quest updates / coin pickups -->
+      <div id="toast-box" class="toast-box hidden" role="status"></div>
+    </div>
+
+    <!-- BOTTOM CONTROLS (Big 48px+ touch buttons for phones, helpful hints on laptop) -->
+    <footer class="hud-controls" aria-label="Game controls">
+      <div class="dpad-box">
+        <button type="button" class="ctrl-btn dpad-up" data-hold="forward" aria-label="Walk Forward">▲<span>Walk</span></button>
+        <div class="dpad-mid">
+          <button type="button" class="ctrl-btn dpad-left" data-hold="left" aria-label="Turn Left">◀<span>Turn</span></button>
+          <button type="button" class="ctrl-btn dpad-down" data-hold="back" aria-label="Walk Back">▼<span>Back</span></button>
+          <button type="button" class="ctrl-btn dpad-right" data-hold="right" aria-label="Turn Right">▶<span>Turn</span></button>
+        </div>
+      </div>
+
+      <div class="action-box">
+        <button type="button" class="action-btn talk-btn" id="btn-talk">💬 Talk</button>
+        <button type="button" class="action-btn zap-btn" id="btn-zap">✨ Zap</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- MORROWIND-STYLE TALK MODAL (every text in its own separate box) -->
+  <div id="talk-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="talk-npc-name">
+    <div class="modal-panel talk-panel">
+      <!-- Box 1: NPC Header + Portrait + Disposition -->
+      <div class="talk-header-box">
+        <canvas id="talk-portrait" width="96" height="96" class="talk-portrait"></canvas>
+        <div class="talk-identity">
+          <div class="talk-name-row">
+            <h2 id="talk-npc-name">Neighbor</h2>
+            <span id="talk-npc-role" class="role-tag">Townsfolk</span>
+          </div>
+          <div class="disposition-box">
+            <div class="disp-label-row">
+              <span>Mood: <strong id="disp-word">Neutral</strong></span>
+              <span id="disp-value">50 / 100</span>
+            </div>
+            <div class="disp-bar-bg">
+              <div id="disp-bar-fill" class="disp-bar-fill" style="width: 50%"></div>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="btn-close-talk" class="close-modal-btn" aria-label="Close talk">Done</button>
+      </div>
+
+      <!-- Box 2: Dialogue Speech Box -->
+      <div class="talk-speech-box" id="talk-speech-box">
+        <p id="talk-speech-text">Welcome to Casa O'Faydin, traveler!</p>
+      </div>
+
+      <!-- Box 3: Morrowind Topics Box -->
+      <div class="talk-section-box">
+        <div class="section-title">Ask About</div>
+        <div class="topic-row" id="talk-topics">
+          <button type="button" class="topic-btn" data-topic="quest">⭐ Quest</button>
+          <button type="button" class="topic-btn" data-topic="rumor">🗣️ Rumor</button>
+          <button type="button" class="topic-btn" data-topic="about">🏡 About Me</button>
+          <button type="button" class="topic-btn hidden" id="topic-shop-btn" data-topic="shop">🧺 Market</button>
+        </div>
+        <div id="quest-action-row" class="quest-action-row hidden"></div>
+        <div id="shop-action-row" class="shop-action-row hidden"></div>
+      </div>
+
+      <!-- Box 4: Shared Persuasion Wheel Box -->
+      <div class="talk-section-box">
+        <div class="section-title">Persuasion Wheel (Be Kind &amp; Cheerful!)</div>
+        <div class="persuasion-grid" id="persuasion-wheel">
+          <button type="button" class="wheel-btn" data-persuade="admire">💛 Admire</button>
+          <button type="button" class="wheel-btn" data-persuade="joke">😄 Joke</button>
+          <button type="button" class="wheel-btn" data-persuade="help">🤝 Help</button>
+          <button type="button" class="wheel-btn" data-persuade="song">🎵 Hum Song</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUESTS JOURNAL MODAL -->
+  <div id="quests-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="quests-title">
+    <div class="modal-panel quests-panel">
+      <div class="modal-head-box">
+        <h2 id="quests-title">Pilgrim Quests</h2>
+        <button type="button" id="btn-close-quests" class="close-modal-btn">Done</button>
+      </div>
+      <div id="quests-list" class="quests-list"></div>
+      <div class="credit-line">Tip: Talk to every neighbor in Town Square to hear their small quest!</div>
+    </div>
+  </div>
+
+  <script src="js/utils.js"></script>
+  <script src="js/faces.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
